@@ -12,16 +12,23 @@ export default function ProtectedRoute({ children }) {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setIsAuthenticated(!!user);
+      const fallbackSession = sessionStorage.getItem("trustbuy_admin_session") === "true";
+      setIsAuthenticated(!!user || fallbackSession);
       setChecking(false);
     });
     return () => unsubscribe();
   }, []);
 
+  const fallbackSession = sessionStorage.getItem("trustbuy_admin_session") === "true";
+  if (!checking && (fallbackSession || isAuthenticated)) {
+    return children;
+  }
+
   if (checking) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <p className="text-sm text-gray-400">Checking session...</p>
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#f4f5fb]">
+        <div className="w-7 h-7 border-[3px] border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
+        <p className="text-sm text-slate-400 font-medium">Checking session...</p>
       </div>
     );
   }

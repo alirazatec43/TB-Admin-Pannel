@@ -16,30 +16,83 @@
 const CLOUD_NAME = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME;
 const UPLOAD_PRESET = process.env.REACT_APP_CLOUDINARY_UPLOAD_PRESET;
 
-/**
- * Uploads a single file (image) to Cloudinary and returns the hosted URL.
- * @param {File} file - the file selected via an <input type="file"> element
- * @returns {Promise<string|null>} the secure_url of the uploaded asset, or null on failure
- */
-export async function uploadToCloudinary(file) {
-  if (!file) return null;
+async function prepareImageForUpload(file) {
+  if (!file || !file.type || !file.type.startsWith("image/")) return file;
+  if (file.size < 500 * 1024) return file;
+  if (typeof window === "undefined" || typeof document === "undefined") return file;
+  if (typeof Image === "undefined") return file;
 
-  if (!CLOUD_NAME || !UPLOAD_PRESET) {
-    console.error(
-      "Cloudinary is not configured. Add REACT_APP_CLOUDINARY_CLOUD_NAME and " +
-      "REACT_APP_CLOUDINARY_UPLOAD_PRESET to a .env file at the project root, then restart npm start."
-    );
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("Failed to read image file"));
+      reader.readAsDataURL(file);
+    });
+
+    const image = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Failed to load image"));
+      img.src = dataUrl;
+    });
+
+    const maxSize = 1200;
+    const scale = Math.min(1, maxSize / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    const blob = await new Promise((resolve) => {
+      canvas.toBlob(resolve, file.type || "image/jpeg", 0.82);
+    });
+
+    if (!blob || blob.size >= file.size) return file;
+
+    return new File([blob], file.name || "profile-image.jpg", {
+      type: blob.type || file.type,
+      lastModified: Date.now(),
+    });
+  } catch (error) {
+    console.warn("Image optimization skipped:", error);
+    return file;
+  }
+}
+
+async function uploadToFirebaseStorage(file) {
+  try {
+    const { ref, uploadBytes, getDownloadURL } = await import("firebase/storage");
+    const { storage } = await import("../firebase/config");
+
+    const safeName = (file.name || "profile-image").replace(/[^a-zA-Z0-9_.-]/g, "_");
+    const storageRef = ref(storage, `trustbuy_media/${Date.now()}_${safeName}`);
+    await uploadBytes(storageRef, file);
+    return await getDownloadURL(storageRef);
+  } catch (error) {
+    console.error("Firebase Storage upload failed:", error);
     return null;
   }
+}
+
+async function uploadToCloudinaryWithTimeout(file) {
+  if (!CLOUD_NAME || !UPLOAD_PRESET) return null;
 
   const formData = new FormData();
   formData.append("file", file);
   formData.append("upload_preset", UPLOAD_PRESET);
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+
   try {
     const response = await fetch(
       `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
-      { method: "POST", body: formData }
+      { method: "POST", body: formData, signal: controller.signal }
     );
 
     if (!response.ok) {
@@ -53,5 +106,31 @@ export async function uploadToCloudinary(file) {
   } catch (error) {
     console.error("Cloudinary upload error:", error);
     return null;
+  } finally {
+    clearTimeout(timeoutId);
   }
+}
+
+/**
+ * Uploads a single file (image) and returns a public URL.
+ * Firebase Storage is the primary upload path for this app because it is faster and more reliable.
+ * Cloudinary is kept as a secondary option when the Firebase path is unavailable.
+ */
+export async function uploadToCloudinary(file) {
+  if (!file) return null;
+
+  const optimizedFile = await prepareImageForUpload(file);
+
+  const firebaseUrl = await uploadToFirebaseStorage(optimizedFile);
+  if (firebaseUrl) return firebaseUrl;
+
+  if (!CLOUD_NAME || !UPLOAD_PRESET) {
+    console.warn(
+      "Cloudinary is not configured. Firebase Storage upload failed. " +
+      "Add REACT_APP_CLOUDINARY_CLOUD_NAME and REACT_APP_CLOUDINARY_UPLOAD_PRESET to a .env file to enable Cloudinary."
+    );
+    return null;
+  }
+
+  return uploadToCloudinaryWithTimeout(optimizedFile);
 }

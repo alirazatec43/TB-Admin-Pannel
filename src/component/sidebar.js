@@ -1,91 +1,123 @@
 import { Link, useLocation } from "react-router-dom";
+import {
+  LayoutDashboard, Users, ShieldCheck, ClipboardList, Scale, Wallet,
+  ArrowDownToLine, ArrowUpFromLine, CreditCard, BarChart3, Bell, Settings,
+  LogOut, X, ShieldHalf,
+} from "lucide-react";
 
-const menuItems = [
-  { icon: "⊞", label: "Dashboard", path: "/dashboard" },
-  { icon: "👥", label: "Users", path: "/users" },
-  { icon: "🛡️", label: "Agent Verification", path: "/agent-verification" },
-  { icon: "📊", label: "Requests Monitoring", path: "/requests-monitoring" },
-  { icon: "💳", label: "Payments", path: "/payments" },
-  { icon: "👛", label: "Wallet Management", path: "/wallet-management" },
-  { icon: "⬇️", label: "Deposit Requests", path: "/deposit-requests" },
-  { icon: "⬆️", label: "Withdrawal Requests", path: "/withdrawal-requests" },
-  { icon: "⚖️", label: "Complaints & Disputes", path: "/complaints" },
-  { icon: "📈", label: "Reports & Analytics", path: "/reports" },
-  { icon: "🔔", label: "Notifications", path: "/notifications" },
-  { icon: "⚙️", label: "Settings", path: "/settings" },
+const NAV_GROUPS = [
+  {
+    label: "Overview",
+    items: [
+      { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
+      { icon: ClipboardList, label: "Requests Monitoring", path: "/requests-monitoring" },
+    ],
+  },
+  {
+    label: "Users",
+    items: [
+      { icon: Users, label: "Users", path: "/users" },
+      { icon: ShieldCheck, label: "Agent Verification", path: "/agent-verification" },
+    ],
+  },
+  {
+    label: "Operations",
+    items: [
+      { icon: Scale, label: "Complaints & Disputes", path: "/complaints" },
+      { icon: BarChart3, label: "Reports & Analytics", path: "/reports" },
+      { icon: Bell, label: "Notifications", path: "/notifications" },
+    ],
+  },
+  {
+    label: "Finance",
+    items: [
+      { icon: Wallet, label: "Wallet Management", path: "/wallet-management" },
+      { icon: ArrowDownToLine, label: "Deposit Requests", path: "/deposit-requests" },
+      { icon: ArrowUpFromLine, label: "Withdrawal Requests", path: "/withdrawal-requests" },
+    ],
+  },
+  {
+    label: "System",
+    items: [{ icon: Settings, label: "Settings", path: "/settings" }],
+  },
 ];
 
 export default function Sidebar({ sidebarOpen, setSidebarOpen }) {
   const location = useLocation();
-
-  const closeOnMobile = () => {
-    if (setSidebarOpen) setSidebarOpen(false);
-  };
+  const closeOnMobile = () => setSidebarOpen && setSidebarOpen(false);
 
   return (
     <>
-      {/* Mobile overlay - only visible when drawer is open on small screens */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black bg-opacity-40 z-30 md:hidden"
+          className="fixed inset-0 bg-ink-950/60 backdrop-blur-sm z-30 lg:hidden animate-fade-in"
           onClick={closeOnMobile}
         />
       )}
 
-      <div
-        className={`fixed left-0 top-0 h-full w-56 flex flex-col z-40 transition-transform duration-200 ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
+      <aside
+        className={`fixed left-0 top-0 h-full w-[264px] flex flex-col z-40 transition-transform duration-300 ease-out ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
-        style={{ background: "#2d3748" }}
+        style={{ background: "linear-gradient(180deg, #11162a 0%, #0b0f19 100%)" }}
       >
         {/* Logo */}
-        <div className="px-5 py-5 border-b border-gray-600 flex items-center justify-between">
-          <div>
-            <h1 className="text-white text-lg font-bold">TrustBuy</h1>
-            <p className="text-gray-400 text-xs">Admin Portal</p>
+        <div className="px-5 pt-6 pb-5 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <img src="/tbLogo.png" alt="TrustBuy" className="w-12 h-12 rounded-xl object-contain shrink-0 border border-white/10 bg-white/10 p-1.5" />
+            <div>
+              <p className="text-white text-[15px] font-extrabold tracking-tight leading-none">TrustBuy</p>
+              <p className="text-[10px] font-semibold text-indigo-300/70 tracking-[0.14em] mt-1">ADMIN CONTROL</p>
+            </div>
           </div>
-          <button
-            onClick={closeOnMobile}
-            className="md:hidden bg-transparent border-none text-gray-400 hover:text-white text-xl cursor-pointer"
-          >
-            ✕
+          <button onClick={closeOnMobile} className="lg:hidden text-slate-400 hover:text-white bg-transparent border-none cursor-pointer">
+            <X size={20} />
           </button>
         </div>
 
-        {/* Menu */}
-        <div className="flex-1 overflow-y-auto py-3">
-          {menuItems.map((item) => {
-            const isActive = location.pathname === item.path;
-            return (
-              <Link
-                key={item.label}
-                to={item.path}
-                onClick={closeOnMobile}
-                className="flex items-center gap-3 px-5 py-3 text-sm no-underline transition-all duration-150"
-                style={{
-                  background: isActive ? "#3b82f6" : "transparent",
-                  color: isActive ? "white" : "#cbd5e0",
-                }}
-              >
-                <span className="text-base">{item.icon}</span>
-                <span className="font-medium">{item.label}</span>
-              </Link>
-            );
-          })}
-        </div>
+        {/* Nav */}
+        <nav className="flex-1 overflow-y-auto no-scrollbar px-3 pb-3">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} className="mb-4">
+              <p className="px-3 mb-1.5 text-[10px] font-bold text-slate-500 tracking-[0.12em] uppercase">{group.label}</p>
+              <div className="flex flex-col gap-0.5">
+                {group.items.map((item) => {
+                  const isActive = location.pathname === item.path;
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.path}
+                      to={item.path}
+                      onClick={closeOnMobile}
+                      className="relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] no-underline transition-all duration-150 group"
+                      style={{
+                        background: isActive ? "linear-gradient(135deg, rgba(111,107,240,0.22), rgba(74,63,192,0.14))" : "transparent",
+                        color: isActive ? "#ffffff" : "#93a0c4",
+                      }}
+                    >
+                      {isActive && <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand-400" />}
+                      <Icon size={17} strokeWidth={2} className={isActive ? "text-brand-300" : "text-slate-500 group-hover:text-slate-300"} />
+                      <span className={isActive ? "font-semibold" : "font-medium group-hover:text-slate-200"}>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
 
         {/* Logout */}
-        <div className="border-t border-gray-600 py-3">
+        <div className="p-3 border-t border-white/[0.06]">
           <Link
             to="/logout"
             onClick={closeOnMobile}
-            className="flex items-center gap-3 px-5 py-3 text-sm no-underline text-gray-400 hover:text-white transition-all"
+            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] no-underline text-slate-400 hover:text-white hover:bg-white/[0.05] transition-all font-medium"
           >
-            <span className="text-base">🚪</span>
-            <span className="font-medium">Logout</span>
+            <LogOut size={17} strokeWidth={2} />
+            Logout
           </Link>
         </div>
-      </div>
+      </aside>
     </>
   );
 }

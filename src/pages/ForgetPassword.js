@@ -1,13 +1,7 @@
 import { useState } from "react";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "../firebase/config";
-
-const MailIcon = () => (
-  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="2" y="4" width="20" height="16" rx="2" />
-    <path d="M2 7l10 7 10-7" />
-  </svg>
-);
+import { ShieldHalf, Mail, ArrowLeft, CheckCircle2, AlertTriangle } from "lucide-react";
 
 export default function ForgetPassword() {
   const [email, setEmail] = useState("");
@@ -17,118 +11,81 @@ export default function ForgetPassword() {
 
   const handleReset = async () => {
     setError("");
-    if (!email) {
-      setError("Please enter your email address.");
-      return;
-    }
+    if (!email) return setError("Please enter your email address.");
     try {
       setLoading(true);
       await sendPasswordResetEmail(auth, email);
       setSent(true);
     } catch (err) {
-      if (err.code === "auth/user-not-found") {
-        setError("No account found with this email address.");
-      } else if (err.code === "auth/invalid-email") {
-        setError("Please enter a valid email address.");
-      } else {
-        setError("Something went wrong. Please try again.");
-      }
+      if (err.code === "auth/user-not-found") setError("No account found with that email.");
+      else if (err.code === "auth/invalid-email") setError("Please enter a valid email address.");
+      else setError("Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div
-      className="min-h-screen relative flex items-center justify-center overflow-hidden"
-      style={{ background: "linear-gradient(135deg, #eef2ff 0%, #f0f7ff 40%, #e8f0fe 70%, #dde8fb 100%)" }}
-    >
-      <div
-        className="absolute -top-20 -left-20 w-80 h-80 rounded-full pointer-events-none"
-        style={{ background: "radial-gradient(circle, rgba(191,219,254,0.55) 0%, rgba(219,234,254,0.2) 70%)", filter: "blur(40px)" }}
-      />
-      <div
-        className="absolute -bottom-16 -right-16 w-72 h-72 rounded-full pointer-events-none"
-        style={{ background: "radial-gradient(circle, rgba(191,219,254,0.5) 0%, rgba(219,234,254,0.15) 70%)", filter: "blur(40px)" }}
-      />
+    <div className="min-h-screen relative flex items-center justify-center overflow-hidden bg-[#f4f5fb] px-4">
+      <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full pointer-events-none" style={{ background: "radial-gradient(circle, rgba(111,107,240,0.16), transparent 70%)", filter: "blur(40px)" }} />
+      <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full pointer-events-none" style={{ background: "radial-gradient(circle, rgba(74,63,192,0.14), transparent 70%)", filter: "blur(40px)" }} />
 
-      <div className="flex flex-col items-center gap-6 w-full max-w-md px-4 py-5 z-10">
-
-        <div className="flex flex-col items-center gap-2">
-          <div
-            className="w-14 h-14 rounded-2xl flex items-center justify-center"
-            style={{ background: "linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%)", boxShadow: "0 8px 24px rgba(37,99,235,0.3)" }}
-          >
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
-              <path d="M4 8v4h4" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-              <path d="M4 12a8 8 0 018-8" stroke="white" strokeWidth="2" strokeLinecap="round"/>
-              <path d="M12 6v6l4 2" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
+      <div className="flex flex-col items-center gap-6 w-full max-w-md z-10">
+        <div className="flex flex-col items-center gap-2.5">
+          <div className="w-14 h-14 rounded-2xl flex items-center justify-center" style={{ background: "linear-gradient(135deg, #6f6bf0, #4a3fc0)", boxShadow: "0 8px 24px -4px rgba(111,107,240,0.5)" }}>
+            <ShieldHalf size={26} color="white" strokeWidth={2.2} />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 tracking-tight m-0">TrustBuy Admin</h1>
-          <p className="text-sm text-gray-500 text-center m-0">Password Recovery Portal</p>
+          <h1 className="text-xl font-extrabold text-ink-900">TrustBuy Admin</h1>
+          <p className="text-sm text-slate-400 text-center">Password Recovery Portal</p>
         </div>
 
-        <div
-          className="w-full rounded-2xl px-7 py-8 flex flex-col gap-5"
-          style={{
-            background: "rgba(255,255,255,0.95)",
-            backdropFilter: "blur(12px)",
-            boxShadow: "0 4px 32px rgba(59,130,246,0.08), 0 1px 4px rgba(0,0,0,0.04)",
-            border: "1px solid rgba(230,230,230,0.8)",
-          }}
-        >
+        <div className="w-full rounded-3xl px-8 py-9 flex flex-col gap-5 bg-white shadow-card border border-slate-100">
           {sent ? (
-            <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-sm text-green-700 font-medium text-center">
-              Reset link sent. Please check your email inbox.
+            <div className="flex flex-col items-center gap-3 py-2 text-center">
+              <div className="w-12 h-12 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-500">
+                <CheckCircle2 size={24} />
+              </div>
+              <p className="text-sm font-bold text-ink-900">Reset link sent!</p>
+              <p className="text-xs text-slate-500">Check <span className="font-semibold">{email}</span> for instructions to reset your password.</p>
             </div>
           ) : (
             <>
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-semibold text-gray-700">Email Address</label>
+                <label className="text-xs font-bold text-slate-600">Email Address</label>
                 <div className="relative flex items-center">
-                  <span className="absolute left-3.5 flex items-center pointer-events-none">
-                    <MailIcon />
-                  </span>
+                  <Mail size={16} className="absolute left-4 text-slate-400 pointer-events-none" />
                   <input
-                    type="email"
-                    placeholder="admin@trustbuy.com"
-                    value={email}
+                    type="email" placeholder="admin@trustbuy.com" value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && handleReset()}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl text-sm text-gray-700 bg-gray-50 border border-gray-200 outline-none transition-all duration-200 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 focus:bg-white"
+                    className="w-full pl-11 pr-4 py-3.5 rounded-2xl text-sm text-slate-700 bg-slate-50 border border-slate-200 outline-none transition-all focus:border-brand-400 focus:ring-4 focus:ring-brand-50 focus:bg-white"
                   />
                 </div>
               </div>
 
               {error && (
-                <div className="px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600 font-medium text-center">
-                  {error}
+                <div className="flex items-center gap-2 px-4 py-3 bg-rose-50 border border-rose-100 rounded-xl text-xs text-rose-600 font-semibold">
+                  <AlertTriangle size={14} className="shrink-0" /> {error}
                 </div>
               )}
 
               <button
-                onClick={handleReset}
-                disabled={loading}
-                className="w-full py-3.5 rounded-xl text-white text-sm font-bold tracking-wide border-none cursor-pointer transition-all duration-200 hover:opacity-90 active:scale-95 disabled:opacity-80"
-                style={{ background: "linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%)", boxShadow: "0 4px 16px rgba(37,99,235,0.35)" }}
+                onClick={handleReset} disabled={loading}
+                className="w-full py-3.5 rounded-2xl text-white text-sm font-bold border-none cursor-pointer transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-80"
+                style={{ background: "linear-gradient(135deg, #6f6bf0, #4a3fc0)", boxShadow: "0 10px 24px -6px rgba(111,107,240,0.5)" }}
               >
                 {loading ? "Sending..." : "Send Reset Link"}
               </button>
             </>
           )}
 
-          <div className="h-px bg-gray-200 w-full" />
+          <div className="h-px bg-slate-100 w-full" />
 
           <div className="flex justify-center">
-            <a href="/" className="flex items-center gap-2 text-sm text-blue-600 font-medium no-underline hover:underline">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M19 12H5M12 5l-7 7 7 7" />
-              </svg>
-              Back to Login
+            <a href="/" className="flex items-center gap-2 text-sm text-brand-600 font-bold no-underline hover:underline">
+              <ArrowLeft size={15} /> Back to Login
             </a>
           </div>
-
         </div>
       </div>
     </div>

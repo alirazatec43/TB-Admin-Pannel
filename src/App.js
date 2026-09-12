@@ -10,7 +10,6 @@ import ComplaintsDisputes from './pages/ComplaintsDisputes';
 import ReportsAnalytics from './pages/ReportsAnalytics';
 import Notifications from './pages/Notifications';
 import Settings from './pages/Settings';
-import Payments from './pages/Payments';
 import WalletManagement from './pages/WalletManagement';
 import DepositRequest from './pages/DepositRequest';
 import WithdrawalRequests from './pages/WithdrawalRequests';
@@ -31,7 +30,6 @@ function App() {
         <Route path="/reports" element={<ProtectedRoute><ReportsAnalytics /></ProtectedRoute>} />
         <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-        <Route path="/payments" element={<ProtectedRoute><Payments /></ProtectedRoute>} />
         <Route path="/wallet-management" element={<ProtectedRoute><WalletManagement /></ProtectedRoute>} />
         <Route path="/deposit-requests" element={<ProtectedRoute><DepositRequest /></ProtectedRoute>} />
         <Route path="/withdrawal-requests" element={<ProtectedRoute><WithdrawalRequests /></ProtectedRoute>} />

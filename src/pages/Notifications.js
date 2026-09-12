@@ -1,8 +1,10 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { collection, getDocs, doc, updateDoc, deleteDoc, writeBatch } from "firebase/firestore";
 import { db } from "../firebase/config";
-import useAdminProfile from "../hooks/useAdminProfile";
-import Sidebar from "../component/sidebar";
+import Layout from "../component/Layout";
+import { SectionCard, Button, EmptyState, LoadingRows, useToast, Toast } from "../component/ui";
+import { Bell, CheckCheck, X, ChevronDown } from "lucide-react";
 
 const timeAgo = (timestamp) => {
   if (!timestamp) return "—";
@@ -14,18 +16,15 @@ const timeAgo = (timestamp) => {
   if (mins < 60) return `${mins} mins ago`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs} hours ago`;
-  const days = Math.floor(hrs / 24);
-  return `${days} days ago`;
+  return `${Math.floor(hrs / 24)} days ago`;
 };
 
 export default function Notifications() {
-  const { adminName, adminPhoto } = useAdminProfile();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
+  const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showOlder, setShowOlder] = useState(false);
-  const [toast, setToast] = useState(null);
+  const { toast, showToast } = useToast();
 
   useEffect(() => {
     const fetchNotifications = async () => {
@@ -48,11 +47,6 @@ export default function Notifications() {
     fetchNotifications();
   }, []);
 
-  const showToast = (msg, color) => {
-    setToast({ msg, color });
-    setTimeout(() => setToast(null), 3000);
-  };
-
   const handleMarkAllRead = async () => {
     try {
       const batch = writeBatch(db);
@@ -61,20 +55,23 @@ export default function Notifications() {
       });
       await batch.commit();
       setNotifications(notifications.map((n) => ({ ...n, read: true })));
-      showToast("All notifications marked as read.", "bg-green-500");
+      showToast("All notifications marked as read.", "success");
     } catch (error) {
       console.log("Error marking notifications read:", error);
-      showToast("Something went wrong.", "bg-red-500");
+      showToast("Something went wrong.", "error");
     }
   };
 
   const handleMarkRead = async (n) => {
-    if (n.read) return;
     try {
-      await updateDoc(doc(db, "notifications", n.firestoreId), { read: true });
+      if (!n.read) {
+        await updateDoc(doc(db, "notifications", n.firestoreId), { read: true });
+      }
       setNotifications(notifications.map((x) => (x.firestoreId === n.firestoreId ? { ...x, read: true } : x)));
+      if (n.route) navigate(n.route);
     } catch (error) {
       console.log("Error marking notification read:", error);
+      if (n.route) navigate(n.route);
     }
   };
 
@@ -91,108 +88,70 @@ export default function Notifications() {
   const visibleNotifications = showOlder ? notifications : notifications.slice(0, 8);
 
   return (
-    <div className="flex min-h-screen bg-gray-50" onClick={() => setProfileOpen(false)}>
+    <Layout title="Notifications">
+      <Toast toast={toast} />
 
-      {toast && (
-        <div className={`fixed top-6 right-6 z-50 ${toast.color} text-white px-5 py-3 rounded-xl shadow-lg text-sm font-semibold`}>
-          {toast.msg}
+      <div className="flex items-start justify-between mb-6 flex-wrap gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-ink-900">System Notifications</h1>
+          <p className="text-sm text-slate-400 mt-1">{unreadCount} unread notification{unreadCount !== 1 ? "s" : ""}</p>
         </div>
-      )}
+        <Button variant="outline" onClick={handleMarkAllRead}>
+          <CheckCheck size={15} /> Mark all as read
+        </Button>
+      </div>
 
-      <Sidebar activeMenu="Notifications" sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} />
-
-      <div className="flex-1 flex flex-col md:ml-56">
-
-        <div className="bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between sticky top-0 z-20">
-          <div className="flex items-center gap-3 flex-1 max-w-md">
-            <button onClick={(e) => { e.stopPropagation(); setSidebarOpen(true); }}
-              className="bg-blue-600 text-white w-9 h-9 rounded-lg flex items-center justify-center border-none cursor-pointer text-base">
-              ☰
-            </button>
-            <div className="relative flex-1">
-              <span className="absolute left-3 top-2.5 text-gray-400 text-sm">🔍</span>
-              <input type="text" placeholder="Search notifications..."
-                className="w-full pl-9 pr-4 py-2 rounded-lg border border-gray-200 bg-gray-50 text-sm outline-none focus:border-blue-400" />
-            </div>
-          </div>
-          <div className="relative">
-            <div className="flex items-center gap-2 cursor-pointer"
-              onClick={(e) => { e.stopPropagation(); setProfileOpen(!profileOpen); }}>
-              <div className="text-right">
-                <p className="text-sm font-semibold text-gray-800">{adminName}</p>
-                <p className="text-xs text-gray-500">Super Administrator</p>
-              </div>
-              {adminPhoto ? (
-                <img src={adminPhoto} className="w-9 h-9 rounded-full object-cover" alt="profile" />
-              ) : (
-                <div className="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-sm">{adminName ? adminName.slice(0,2).toUpperCase() : "A"}</div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="p-6">
-
-          <div className="flex items-start justify-between mb-6">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">System Notifications</h1>
-              <p className="text-sm text-gray-500 mt-1">{unreadCount} unread notification{unreadCount !== 1 ? "s" : ""}</p>
-            </div>
-            <button onClick={handleMarkAllRead}
-              className="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-lg text-sm font-semibold text-gray-700 bg-white hover:bg-gray-50 cursor-pointer">
-              Mark all as read
-            </button>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100">
-              <p className="text-sm font-semibold text-gray-600">
-                Showing <span className="font-bold text-gray-900">{notifications.length}</span> notifications
-              </p>
-            </div>
-
-            {loading ? (
-              <p className="text-sm text-gray-400 text-center py-10">Loading notifications...</p>
-            ) : notifications.length === 0 ? (
-              <p className="text-sm text-gray-400 text-center py-10">No notifications yet.</p>
-            ) : (
-              <div className="divide-y divide-gray-100">
-                {visibleNotifications.map((n) => (
-                  <div key={n.firestoreId}
-                    onClick={() => handleMarkRead(n)}
-                    className={`flex gap-4 p-5 hover:bg-gray-50 transition-all cursor-pointer ${!n.read ? "bg-blue-50/30" : ""}`}>
-                    <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center text-xl flex-shrink-0">🔔</div>
-                    <div className="flex-1">
-                      <div className="flex items-start justify-between mb-1">
-                        <h3 className="text-sm font-bold text-gray-900">{n.title || "Notification"}</h3>
-                        <div className="flex items-center gap-2 flex-shrink-0 ml-4">
-                          <span className="text-xs text-gray-400">{timeAgo(n.timestamp)}</span>
-                          {!n.read && <span className="w-2.5 h-2.5 bg-blue-500 rounded-full flex-shrink-0"></span>}
-                        </div>
-                      </div>
-                      {n.body && <p className="text-sm text-gray-600 mb-2 leading-relaxed">{n.body}</p>}
-                      <button
-                        onClick={(e) => { e.stopPropagation(); handleDismiss(n.firestoreId); }}
-                        className="text-sm font-semibold text-gray-500 bg-transparent border-none cursor-pointer hover:underline">
-                        Dismiss
-                      </button>
+      <SectionCard
+        title="All Notifications"
+        subtitle={`Showing ${notifications.length} notifications`}
+      >
+        {loading ? (
+          <LoadingRows label="Loading notifications..." />
+        ) : notifications.length === 0 ? (
+          <EmptyState icon={Bell} title="No notifications yet" subtitle="System events and platform activity will show up here." />
+        ) : (
+          <div className="flex flex-col divide-y divide-slate-50 -mx-6 md:-mx-6">
+            {visibleNotifications.map((n) => (
+              <div
+                key={n.firestoreId}
+                onClick={() => handleMarkRead(n)}
+                className={`flex gap-4 px-6 py-4 hover:bg-slate-50/70 transition-all cursor-pointer ${!n.read ? "bg-brand-50/30" : ""}`}
+              >
+                <div className="w-11 h-11 bg-brand-50 text-brand-600 rounded-xl flex items-center justify-center shrink-0">
+                  <Bell size={18} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-start justify-between mb-1 gap-3">
+                    <h3 className="text-[13.5px] font-bold text-ink-900">{n.title || "Notification"}</h3>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs text-slate-400">{timeAgo(n.timestamp)}</span>
+                      {!n.read && <span className="w-2 h-2 bg-brand-500 rounded-full" />}
                     </div>
                   </div>
-                ))}
+                  {n.body && <p className="text-[13px] text-slate-500 mb-2 leading-relaxed">{n.body}</p>}
+                  <button
+                    onClick={(e) => { e.stopPropagation(); handleDismiss(n.firestoreId); }}
+                    className="flex items-center gap-1 text-xs font-bold text-slate-400 bg-transparent border-none cursor-pointer hover:text-rose-500"
+                  >
+                    <X size={12} /> Dismiss
+                  </button>
+                </div>
               </div>
-            )}
-
-            {notifications.length > 8 && !showOlder && (
-              <div className="p-5 flex justify-center border-t border-gray-100 bg-gray-50">
-                <button onClick={() => setShowOlder(true)}
-                  className="flex items-center gap-3 px-8 py-3 bg-white rounded-full text-sm font-semibold text-gray-700 hover:bg-gray-100 cursor-pointer border border-gray-200 shadow-sm transition-all">
-                  Load older notifications
-                </button>
-              </div>
-            )}
+            ))}
           </div>
-        </div>
-      </div>
-    </div>
+        )}
+
+        {notifications.length > 8 && !showOlder && (
+          <div className="flex justify-center pt-5 mt-2 border-t border-slate-100">
+            <button
+              onClick={() => setShowOlder(true)}
+              className="flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer border border-slate-200 bg-white transition-all"
+            >
+              Load older notifications <ChevronDown size={14} />
+            </button>
+          </div>
+        )}
+      </SectionCard>
+    </Layout>
   );
 }

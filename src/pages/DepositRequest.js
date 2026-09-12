@@ -1,86 +1,159 @@
-import React, { useState, useEffect } from 'react';
-import { db } from '../firebase/config';
-import { collection, onSnapshot, doc, updateDoc } from 'firebase/firestore';
-import { ExternalLink, Check, X } from 'lucide-react';
+import { useState, useEffect } from "react";
+import { collection, query, orderBy, onSnapshot, doc, updateDoc, increment, addDoc, serverTimestamp } from "firebase/firestore";
+import { db } from "../firebase/config";
+import Layout from "../component/Layout";
+import { SectionCard, Badge, statusTone, LoadingRows, EmptyState, Modal, Button, useToast, Toast } from "../component/ui";
+import { ArrowDownToLine, Check, X, Receipt } from "lucide-react";
 
-export default function DepositRequest() {
+const STATUS_TONE = { APPROVED: "green", PENDING: "orange", REJECTED: "red" };
+
+const formatDate = (timestamp) => {
+  if (!timestamp) return "—";
+  const d = typeof timestamp === "number" ? new Date(timestamp) : timestamp?.toDate ? timestamp.toDate() : new Date(timestamp);
+  if (isNaN(d)) return "—";
+  return d.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) + " " + d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+};
+
+export default function DepositRequests() {
+  const { toast, showToast } = useToast();
+  const [statusFilter, setStatusFilter] = useState("PENDING");
+  const [filterOpen, setFilterOpen] = useState(false);
   const [deposits, setDeposits] = useState([]);
-  const [selectedReceipt, setSelectedReceipt] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [receiptModal, setReceiptModal] = useState(null);
+  const [processingId, setProcessingId] = useState(null);
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'depositRequests'), (snapshot) => {
-      setDeposits(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
-    return () => unsubscribe();
+    const q = query(collection(db, "depositRequests"), orderBy("timestamp", "desc"));
+    const unsub = onSnapshot(q, (snap) => {
+      setDeposits(snap.docs.map((d) => ({ firestoreId: d.id, ...d.data() })));
+      setLoading(false);
+    }, () => setLoading(false));
+    return () => unsub();
   }, []);
 
-  const updateStatus = async (id, status) => {
-    await updateDoc(doc(db, 'depositRequests', id), { status });
+  const normalizeStatus = (value) => String(value || "PENDING").toUpperCase();
+  const isApprovedStatus = (value) => ["APPROVED", "VERIFIED", "RELEASED"].includes(normalizeStatus(value));
+  const filteredDeposits = deposits.filter((d) => statusFilter === "All" || normalizeStatus(d.status) === statusFilter);
+
+  const handleApprove = async (dep) => {
+    if (!dep.userId || !dep.amount) return;
+    setProcessingId(dep.firestoreId);
+    try {
+      await updateDoc(doc(db, "users", dep.userId), { balance: increment(Number(dep.amount)) });
+      await addDoc(collection(db, "users", dep.userId, "transactions"), {
+        title: "Wallet Top-up (Verified)", amount: `+PKR ${Number(dep.amount).toLocaleString()}`, status: "RELEASED", timestamp: serverTimestamp(),
+      });
+      await updateDoc(doc(db, "depositRequests", dep.firestoreId), { status: "APPROVED" });
+      await addDoc(collection(db, "notifications"), {
+        title: "Deposit Approved", body: `Rs ${Number(dep.amount).toLocaleString()} has been added to your wallet.`, userId: dep.userId, timestamp: Date.now(), read: false,
+      });
+      showToast(`Rs ${Number(dep.amount).toLocaleString()} credited to ${dep.userName || "user"}!`, "success");
+    } catch (error) {
+      showToast("Failed to approve deposit.", "error");
+    }
+    setProcessingId(null);
+  };
+
+  const handleReject = async (dep) => {
+    setProcessingId(dep.firestoreId);
+    try {
+      await updateDoc(doc(db, "depositRequests", dep.firestoreId), { status: "REJECTED" });
+      await addDoc(collection(db, "notifications"), {
+        title: "Deposit Rejected", body: `Your deposit request of Rs ${Number(dep.amount).toLocaleString()} could not be verified. Please contact support.`, userId: dep.userId, timestamp: Date.now(), read: false,
+      });
+      showToast("Deposit request rejected.", "error");
+    } catch (error) {
+      showToast("Failed to reject deposit.", "error");
+    }
+    setProcessingId(null);
   };
 
   return (
-    <div className="p-6 bg-slate-900 min-h-screen text-slate-100">
-      <h1 className="text-2xl font-bold mb-6">Deposit Requests Monitoring</h1>
-      <div className="overflow-x-auto bg-slate-800 rounded-xl border border-slate-700">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b border-slate-700 text-slate-400 text-sm">
-              <th className="p-4">User</th>
-              <th className="p-4">Amount</th>
-              <th className="p-4">Method</th>
-              <th className="p-4">Receipt</th>
-              <th className="p-4">Status</th>
-              <th className="p-4">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-700">
-            {deposits.map((item) => (
-              <tr key={item.id} className="hover:bg-slate-750 transition-colors">
-                <td className="p-4">
-                  <div className="font-medium">{item.userName || 'User'}</div>
-                  <div className="text-xs text-slate-400">{item.userId}</div>
-                </td>
-                <td className="p-4 font-semibold text-indigo-400">RS {item.amount}</td>
-                <td className="p-4">{item.method}</td>
-                <td className="p-4">
-                  {item.receiptUrl ? (
-                    <button
-                      onClick={() => setSelectedReceipt(item.receiptUrl)}
-                      className="flex items-center gap-1 text-indigo-400 hover:underline text-sm"
-                    >
-                      View Receipt <ExternalLink className="w-3.5 h-3.5" />
-                    </button>
-                  ) : <span className="text-slate-500 text-xs">No Receipt</span>}
-                </td>
-                <td className="p-4">
-                  <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                    item.status === 'APPROVED' ? 'bg-emerald-500/20 text-emerald-400' :
-                    item.status === 'REJECTED' ? 'bg-rose-500/20 text-rose-400' : 'bg-amber-500/20 text-amber-400'
-                  }`}>
-                    {item.status}
-                  </span>
-                </td>
-                <td className="p-4">
-                  <div className="flex gap-2">
-                    <button onClick={() => updateStatus(item.id, 'APPROVED')} className="p-1.5 bg-emerald-600 rounded hover:bg-emerald-500">
-                      <Check className="w-4 h-4" />
-                    </button>
-                    <button onClick={() => updateStatus(item.id, 'REJECTED')} className="p-1.5 bg-rose-600 rounded hover:bg-rose-500">
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <Layout title="Deposits">
+      <Toast toast={toast} />
+
+      {receiptModal && (
+        <Modal title="Payment Receipt" onClose={() => setReceiptModal(null)}>
+          <div className="flex justify-between text-sm mb-3"><span className="text-slate-400">Submitted by</span><span className="font-semibold text-ink-900">{receiptModal.userName || "—"}</span></div>
+          <div className="flex justify-between text-sm mb-4"><span className="text-slate-400">Claimed Amount</span><span className="font-semibold text-ink-900">Rs {Number(receiptModal.amount || 0).toLocaleString()}</span></div>
+          {receiptModal.receiptUrl ? (
+            <img
+              src={receiptModal.receiptUrl}
+              alt="Receipt"
+              className="w-full rounded-2xl border border-slate-200"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = "/tbLogo.png";
+              }}
+            />
+          ) : (
+            <EmptyState icon={Receipt} title="No receipt image available" />
+          )}
+        </Modal>
+      )}
+
+      <div className="mb-6">
+        <h1 className="text-2xl font-extrabold text-ink-900">Deposit Requests</h1>
+        <p className="text-sm text-slate-400 mt-1">Verify buyer payment receipts and credit their wallets.</p>
       </div>
 
-      {selectedReceipt && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4" onClick={() => setSelectedReceipt(null)}>
-          <img src={selectedReceipt} alt="Receipt" className="max-w-2xl max-h-[85vh] rounded-lg object-contain" />
-        </div>
-      )}
-    </div>
+      <SectionCard
+        actions={
+          <div className="relative">
+            <button onClick={(e) => { e.stopPropagation(); setFilterOpen(!filterOpen); }} className="flex items-center gap-2 px-3.5 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-600 bg-white hover:bg-slate-50 cursor-pointer">
+              Filter: {statusFilter}
+            </button>
+            {filterOpen && (
+              <div className="absolute right-0 mt-2 w-40 bg-white border border-slate-100 rounded-xl shadow-card z-50 p-1.5">
+                {["All", "PENDING", "APPROVED", "REJECTED"].map((f) => (
+                  <button key={f} onClick={() => { setStatusFilter(f); setFilterOpen(false); }} className="w-full text-left px-3 py-2 text-sm text-slate-600 hover:bg-brand-50 hover:text-brand-600 rounded-lg bg-transparent border-none cursor-pointer">{f}</button>
+                ))}
+              </div>
+            )}
+          </div>
+        }
+      >
+        <p className="text-xs text-slate-400 mb-4">{filteredDeposits.length} requests</p>
+        {loading ? (
+          <LoadingRows />
+        ) : filteredDeposits.length === 0 ? (
+          <EmptyState icon={ArrowDownToLine} title="No deposit requests found" />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-100">
+                  {["USER", "AMOUNT", "DATE", "STATUS", "RECEIPT", "ACTION"].map((h) => <th key={h} className="text-left text-[11px] font-bold text-slate-400 tracking-wide pb-3 pr-2">{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {filteredDeposits.map((dep) => (
+                  <tr key={dep.firestoreId} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60 transition-colors">
+                    <td className="py-3.5 pr-2 text-sm font-semibold text-slate-700">{dep.userName || "—"}</td>
+                    <td className="py-3.5 pr-2 text-sm font-bold text-ink-900">Rs {Number(dep.amount || 0).toLocaleString()}</td>
+                    <td className="py-3.5 pr-2 text-sm text-slate-500">{formatDate(dep.timestamp)}</td>
+                    <td className="py-3.5 pr-2"><Badge tone={statusTone(normalizeStatus(dep.status), STATUS_TONE)}>{normalizeStatus(dep.status)}</Badge></td>
+                    <td className="py-3.5 pr-2">
+                      <button onClick={() => setReceiptModal(dep)} className="text-brand-600 text-sm font-bold bg-transparent border-none cursor-pointer hover:underline">View</button>
+                    </td>
+                    <td className="py-3.5">
+                      {normalizeStatus(dep.status) === "PENDING" ? (
+                        <div className="flex gap-2">
+                          <Button size="sm" variant="success" disabled={processingId === dep.firestoreId} onClick={() => handleApprove(dep)}><Check size={13} /> Approve</Button>
+                          <Button size="sm" variant="danger" disabled={processingId === dep.firestoreId} onClick={() => handleReject(dep)}><X size={13} /> Reject</Button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">Processed</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SectionCard>
+    </Layout>
   );
 }
