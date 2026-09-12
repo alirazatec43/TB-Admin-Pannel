@@ -1,5 +1,5 @@
 import { useState } from "react";
-import Sidebar from "./sidebar";
+import Sidebar from "./SidebarComponent.js";
 import Topbar from "./Topbar";
 import useAdminProfile from "../hooks/useAdminProfile";
 
