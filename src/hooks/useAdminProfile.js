@@ -147,7 +147,7 @@ export default function useAdminProfile() {
       unsub();
       window.removeEventListener("trustbuy-admin-profile-update", handleProfileUpdate);
     };
-  }, [authUser?.uid]);
+  }, [authUser]);
 
   return { adminName, adminPhoto };
 }

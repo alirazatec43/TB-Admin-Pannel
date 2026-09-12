@@ -1,8 +1,8 @@
 import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard, Users, ShieldCheck, ClipboardList, Scale, Wallet,
-  ArrowDownToLine, ArrowUpFromLine, CreditCard, BarChart3, Bell, Settings,
-  LogOut, X, ShieldHalf,
+  ArrowDownToLine, ArrowUpFromLine, BarChart3, Bell, Settings,
+  LogOut, X,
 } from "lucide-react";
 
 const NAV_GROUPS = [

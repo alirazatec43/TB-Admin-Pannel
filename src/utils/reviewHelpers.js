@@ -29,22 +29,6 @@ const pickFirstFrom = (source, keys) => {
   return undefined;
 };
 
-const flattenObject = (value, seen = new Set()) => {
-  if (!value || typeof value !== "object" || seen.has(value)) return [];
-  seen.add(value);
-
-  if (Array.isArray(value)) {
-    return value.flatMap((item) => flattenObject(item, seen));
-  }
-
-  const items = [];
-  for (const [key, child] of Object.entries(value)) {
-    items.push({ key, value: child });
-    items.push(...flattenObject(child, seen));
-  }
-  return items;
-};
-
 const resolveText = (value) => {
   if (typeof value === "string") return value.trim();
   if (value && typeof value === "object") {

@@ -33,7 +33,6 @@ export default function DepositRequests() {
   }, []);
 
   const normalizeStatus = (value) => String(value || "PENDING").toUpperCase();
-  const isApprovedStatus = (value) => ["APPROVED", "VERIFIED", "RELEASED"].includes(normalizeStatus(value));
   const filteredDeposits = deposits.filter((d) => statusFilter === "All" || normalizeStatus(d.status) === statusFilter);
 
   const handleApprove = async (dep) => {

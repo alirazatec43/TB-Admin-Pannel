@@ -40,7 +40,6 @@ export default function WithdrawalRequests() {
   }, []);
 
   const normalizeStatus = (value) => String(value || "PENDING").toUpperCase();
-  const isApprovedStatus = (value) => ["APPROVED", "VERIFIED", "RELEASED"].includes(normalizeStatus(value));
   const filteredWithdrawals = withdrawals.filter((w) => statusFilter === "All" || normalizeStatus(w.status) === statusFilter);
 
   const handleApprove = async (w) => {

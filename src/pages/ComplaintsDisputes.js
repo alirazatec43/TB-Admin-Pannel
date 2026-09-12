@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { collection, getDocs, doc, updateDoc, arrayUnion } from "firebase/firestore";
 import { db } from "../firebase/config";
 import Layout from "../component/Layout";
-import { Badge, statusTone, LoadingRows, EmptyState, Avatar, Modal, Button, useToast, Toast } from "../component/ui";
+import { Badge, LoadingRows, EmptyState, Avatar, Modal, Button, useToast, Toast } from "../component/ui";
 import { Scale, MessageSquare, Send } from "lucide-react";
 
 const formatDate = (timestamp) => {

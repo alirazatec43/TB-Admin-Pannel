@@ -6,7 +6,7 @@ import { uploadToCloudinary } from "../utils/CloudinaryHelper";
 import { persistAdminProfile } from "../hooks/useAdminProfile";
 import Layout from "../component/Layout";
 import { Modal, Button, Field, inputClass, useToast, Toast } from "../component/ui";
-import { Camera, Loader2, ShieldCheck, Lock, Mail, PencilLine } from "lucide-react";
+import { Camera, Loader2, ShieldCheck } from "lucide-react";
 import { DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_PASSWORD } from "./Login";
 
 const getProfileImageValue = (data = {}) => {
@@ -26,14 +26,6 @@ const getProfileImageValue = (data = {}) => {
   }
 
   return "";
-};
-
-const initials = (name = "TrustBuy Admin") => {
-  const clean = name.trim();
-  if (!clean) return "TB";
-  const parts = clean.split(/\s+/).filter(Boolean);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
 };
 
 export default function Settings() {
@@ -102,7 +94,7 @@ export default function Settings() {
     };
 
     loadProfile();
-  }, [authUser?.uid]);
+  }, [authUser]);
 
   const saveProfileToFirestore = async (nextName, nextPhone, nextPhoto) => {
     if (!authUser) return;

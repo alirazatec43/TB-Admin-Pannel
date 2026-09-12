@@ -4,7 +4,7 @@ import { collection, collectionGroup, getDocs, doc, updateDoc, increment } from 
 import { db } from "../firebase/config";
 import Layout from "../component/Layout";
 import { SectionCard, StatCard, Modal, Button, Field, inputClass, useToast, Toast, EmptyState, LoadingRows, Badge } from "../component/ui";
-import { Landmark, ShoppingCart, Handshake, Plus, Minus, CreditCard, TrendingUp, Wallet } from "lucide-react";
+import { Landmark, Plus, Minus, CreditCard, TrendingUp, Wallet } from "lucide-react";
 
 export const parseMoneyValue = (value) => {
   if (typeof value === "number" && Number.isFinite(value)) return value;

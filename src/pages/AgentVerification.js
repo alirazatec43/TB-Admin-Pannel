@@ -160,7 +160,7 @@ const findExactNestedTextByKeys = (node, keys, seen = new Set()) => {
     }
   }
 
-  for (const [key, value] of Object.entries(node)) {
+  for (const [, value] of Object.entries(node)) {
     const nestedText = findExactNestedTextByKeys(value, keys, seen);
     if (nestedText) return nestedText;
   }
