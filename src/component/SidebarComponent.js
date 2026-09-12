@@ -42,7 +42,7 @@ const NAV_GROUPS = [
   },
 ];
 
-export default function Sidebar({ sidebarOpen, setSidebarOpen }) {
+export default function Sidebar({ SidebarOpen, setSidebarOpen }) {
   const location = useLocation();
   const closeOnMobile = () => setSidebarOpen && setSidebarOpen(false);
 
@@ -57,7 +57,7 @@ export default function Sidebar({ sidebarOpen, setSidebarOpen }) {
 
       <aside
         className={`fixed left-0 top-0 h-full w-[264px] flex flex-col z-40 transition-transform duration-300 ease-out ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          SidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
         style={{ background: "linear-gradient(180deg, #11162a 0%, #0b0f19 100%)" }}
       >

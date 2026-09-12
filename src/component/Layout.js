@@ -9,7 +9,7 @@ export default function Layout({ title, subtitle, search, onSearchChange, search
 
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(111,107,240,0.12),transparent_22%),radial-gradient(circle_at_bottom_right,_rgba(13,148,136,0.10),transparent_18%),#f4f5fb] text-slate-800">
-      <Sidebar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} />
+      <Sidebar SidebarOpen={SidebaridebarOpen} setSidebarOpen={setSidebarOpen} />
       <div className="lg:ml-[264px] flex flex-col min-h-screen">
         <Topbar
           title={title}
