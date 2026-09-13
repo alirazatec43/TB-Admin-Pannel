@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, increment, addDoc, serverTimestamp } from "firebase/firestore";
+import { collection, query, orderBy, onSnapshot, doc, updateDoc } from "firebase/firestore";
 import { db } from "../firebase/config";
 import Layout from "../component/Layout";
 import { SectionCard, Badge, statusTone, LoadingRows, EmptyState, Modal, Button, useToast, Toast } from "../component/ui";
@@ -35,19 +35,13 @@ export default function DepositRequests() {
   const normalizeStatus = (value) => String(value || "PENDING").toUpperCase();
   const filteredDeposits = deposits.filter((d) => statusFilter === "All" || normalizeStatus(d.status) === statusFilter);
 
+  // Clean Approval: Only updates status, Cloud Function handles atomic balance & notification push
   const handleApprove = async (dep) => {
-    if (!dep.userId || !dep.amount) return;
+    if (!dep.firestoreId) return;
     setProcessingId(dep.firestoreId);
     try {
-      await updateDoc(doc(db, "users", dep.userId), { balance: increment(Number(dep.amount)) });
-      await addDoc(collection(db, "users", dep.userId, "transactions"), {
-        title: "Wallet Top-up (Verified)", amount: `+PKR ${Number(dep.amount).toLocaleString()}`, status: "RELEASED", timestamp: serverTimestamp(),
-      });
       await updateDoc(doc(db, "depositRequests", dep.firestoreId), { status: "APPROVED" });
-      await addDoc(collection(db, "notifications"), {
-        title: "Deposit Approved", body: `Rs ${Number(dep.amount).toLocaleString()} has been added to your wallet.`, userId: dep.userId, timestamp: Date.now(), read: false,
-      });
-      showToast(`Rs ${Number(dep.amount).toLocaleString()} credited to ${dep.userName || "user"}!`, "success");
+      showToast(`Deposit approved for ${dep.userName || "user"}!`, "success");
     } catch (error) {
       showToast("Failed to approve deposit.", "error");
     }
@@ -55,12 +49,10 @@ export default function DepositRequests() {
   };
 
   const handleReject = async (dep) => {
+    if (!dep.firestoreId) return;
     setProcessingId(dep.firestoreId);
     try {
       await updateDoc(doc(db, "depositRequests", dep.firestoreId), { status: "REJECTED" });
-      await addDoc(collection(db, "notifications"), {
-        title: "Deposit Rejected", body: `Your deposit request of Rs ${Number(dep.amount).toLocaleString()} could not be verified. Please contact support.`, userId: dep.userId, timestamp: Date.now(), read: false,
-      });
       showToast("Deposit request rejected.", "error");
     } catch (error) {
       showToast("Failed to reject deposit.", "error");

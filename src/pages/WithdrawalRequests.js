@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, increment, addDoc } from "firebase/firestore";
+import { collection, query, orderBy, onSnapshot, doc, updateDoc } from "firebase/firestore";
 import { db } from "../firebase/config";
 import Layout from "../component/Layout";
 import { SectionCard, Badge, statusTone, LoadingRows, EmptyState, Modal, Button, useToast, Toast } from "../component/ui";
@@ -42,26 +42,12 @@ export default function WithdrawalRequests() {
   const normalizeStatus = (value) => String(value || "PENDING").toUpperCase();
   const filteredWithdrawals = withdrawals.filter((w) => statusFilter === "All" || normalizeStatus(w.status) === statusFilter);
 
+  // Clean Approval: Status update only, backend handles balance & notification
   const handleApprove = async (w) => {
-    const amountValue = normalizeMoney(w.amount);
+    if (!w.firestoreId) return;
     setProcessingId(w.firestoreId);
     try {
-      await updateDoc(doc(db, "users", w.userId), { balance: increment(-amountValue) });
       await updateDoc(doc(db, "withdrawalRequests", w.firestoreId), { status: "APPROVED" });
-      await addDoc(collection(db, "users", w.userId, "transactions"), {
-        title: "Withdrawal Approved",
-        amount: `-PKR ${amountValue.toLocaleString()}`,
-        status: "RELEASED",
-        timestamp: new Date(),
-      });
-      await addDoc(collection(db, "notifications"), {
-        title: "Withdrawal Approved",
-        body: `${formatMoney(amountValue)} has been approved and deducted from your wallet.`,
-        userId: w.userId,
-        route: "/withdrawal-requests",
-        timestamp: Date.now(),
-        read: false,
-      });
       showToast(`Marked as approved for ${w.userName || "user"}.`, "success");
     } catch (error) {
       showToast("Failed to approve withdrawal.", "error");
@@ -70,23 +56,11 @@ export default function WithdrawalRequests() {
   };
 
   const handleReject = async (w) => {
+    if (!w.firestoreId) return;
     setProcessingId(w.firestoreId);
     try {
-      const amountValue = normalizeMoney(w.amount);
-      await updateDoc(doc(db, "users", w.userId), { balance: increment(amountValue) });
       await updateDoc(doc(db, "withdrawalRequests", w.firestoreId), { status: "REJECTED" });
-      await addDoc(collection(db, "users", w.userId, "transactions"), {
-        title: "Withdrawal Rejected (Refunded)", amount: `+PKR ${amountValue.toLocaleString()}`, status: "RELEASED", timestamp: new Date(),
-      });
-      await addDoc(collection(db, "notifications"), {
-        title: "Withdrawal Rejected",
-        body: `Your withdrawal request of ${formatMoney(amountValue)} was rejected and refunded to your wallet.`,
-        userId: w.userId,
-        route: "/withdrawal-requests",
-        timestamp: Date.now(),
-        read: false,
-      });
-      showToast("Withdrawal rejected and refunded.", "error");
+      showToast("Withdrawal rejected.", "error");
     } catch (error) {
       showToast("Failed to reject.", "error");
     }

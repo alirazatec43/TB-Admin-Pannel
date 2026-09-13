@@ -15,7 +15,7 @@ The app runs on `http://localhost:3000`. Log in with an existing Firebase Auth a
 ## What's inside
 
 - `src/firebase/config.js` — your existing Firebase project config (unchanged).
-- `src/component/Layout.js`, `Sidebar.js`, `Topbar.js` — shared shell used by every page (sidebar nav, live notification bell, profile menu).
+- `src/component/Layout.js`, `Sidebar.js`, `Topbar.js` — shared shell used by every page (Sidebar nav, live notification bell, profile menu).
 - `src/component/ui.js` — shared design system: cards, buttons, modals, badges, avatars, toasts, form fields.
 - `src/pages/*` — every screen, rebuilt with the new design, still reading/writing the same Firestore collections (`users`, `requests`, `depositRequests`, `withdrawalRequests`, `notifications`, `disputes`, `activityLogs`, and the `transactions` subcollection under each user) and Cloudinary uploads exactly as before, so it plugs straight into your existing data.
 
