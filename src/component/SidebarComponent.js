@@ -1,7 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard, Users, ShieldCheck, ClipboardList, Scale, Wallet,
-  ArrowDownToLine, ArrowUpFromLine, BarChart3, Bell, Settings,
+  ArrowDownToLine, ArrowUpFromLine, RefreshCcw, BarChart3, Bell, Settings,
   LogOut, X,
 } from "lucide-react";
 
@@ -34,6 +34,7 @@ const NAV_GROUPS = [
       { icon: Wallet, label: "Wallet Management", path: "/wallet-management" },
       { icon: ArrowDownToLine, label: "Deposit Requests", path: "/deposit-requests" },
       { icon: ArrowUpFromLine, label: "Withdrawal Requests", path: "/withdrawal-requests" },
+      { icon: RefreshCcw, label: "Refund Requests", path: "/refund-requests" },
     ],
   },
   {
@@ -42,7 +43,7 @@ const NAV_GROUPS = [
   },
 ];
 
-export default function Sidebar({ SidebarOpen, setSidebarOpen }) {
+export default function Sidebar({ sidebarOpen, setSidebarOpen }) {
   const location = useLocation();
   const closeOnMobile = () => setSidebarOpen && setSidebarOpen(false);
 
@@ -57,7 +58,7 @@ export default function Sidebar({ SidebarOpen, setSidebarOpen }) {
 
       <aside
         className={`fixed left-0 top-0 h-full w-[264px] flex flex-col z-40 transition-transform duration-300 ease-out ${
-          SidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
         style={{ background: "linear-gradient(180deg, #11162a 0%, #0b0f19 100%)" }}
       >

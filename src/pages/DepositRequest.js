@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { collection, query, orderBy, onSnapshot, doc, updateDoc } from "firebase/firestore";
+import { collection, query, orderBy, onSnapshot, doc, updateDoc, increment, addDoc, serverTimestamp, getDoc } from "firebase/firestore";
 import { db } from "../firebase/config";
 import Layout from "../component/Layout";
 import { SectionCard, Badge, statusTone, LoadingRows, EmptyState, Modal, Button, useToast, Toast } from "../component/ui";
@@ -35,24 +35,83 @@ export default function DepositRequests() {
   const normalizeStatus = (value) => String(value || "PENDING").toUpperCase();
   const filteredDeposits = deposits.filter((d) => statusFilter === "All" || normalizeStatus(d.status) === statusFilter);
 
-  // Clean Approval: Only updates status, Cloud Function handles atomic balance & notification push
   const handleApprove = async (dep) => {
-    if (!dep.firestoreId) return;
+    if (!dep.userId || !dep.amount) return;
+    if (processingId === dep.firestoreId) return; // Prevent double click
     setProcessingId(dep.firestoreId);
+
     try {
-      await updateDoc(doc(db, "depositRequests", dep.firestoreId), { status: "APPROVED" });
-      showToast(`Deposit approved for ${dep.userName || "user"}!`, "success");
+      // Fetch fresh document state from Firestore to prevent double execution if clicked concurrently
+      const docRef = doc(db, "depositRequests", dep.firestoreId);
+      const docSnap = await getDoc(docRef);
+      
+      if (!docSnap.exists()) {
+        showToast("Deposit request no longer exists.", "error");
+        setProcessingId(null);
+        return;
+      }
+
+      const currentStatus = String(docSnap.data().status || "PENDING").toUpperCase();
+      if (currentStatus !== "PENDING") {
+        showToast("This deposit has already been processed.", "error");
+        setProcessingId(null);
+        return;
+      }
+
+      const numericAmount = Number(dep.amount);
+
+      // 1. Update status to APPROVED *first* to lock it out
+      await updateDoc(docRef, { status: "APPROVED" });
+
+      // 2. Increment user balance safely once
+      await updateDoc(doc(db, "users", dep.userId), { balance: increment(numericAmount) });
+
+      // 3. Add transaction record
+      await addDoc(collection(db, "users", dep.userId, "transactions"), {
+        title: "Wallet Top-up (Verified)", 
+        amount: `+PKR ${numericAmount.toLocaleString()}`, 
+        status: "RELEASED", 
+        timestamp: serverTimestamp(),
+      });
+
+      // 4. Send single notification
+      await addDoc(collection(db, "notifications"), {
+        title: "Deposit Approved", 
+        body: `Rs ${numericAmount.toLocaleString()} has been added to your wallet.`, 
+        userId: dep.userId, 
+        timestamp: Date.now(), 
+        read: false,
+      });
+
+      showToast(`Rs ${numericAmount.toLocaleString()} credited to ${dep.userName || "user"}!`, "success");
     } catch (error) {
+      console.error(error);
       showToast("Failed to approve deposit.", "error");
     }
     setProcessingId(null);
   };
 
   const handleReject = async (dep) => {
-    if (!dep.firestoreId) return;
+    if (processingId === dep.firestoreId) return;
     setProcessingId(dep.firestoreId);
+
     try {
-      await updateDoc(doc(db, "depositRequests", dep.firestoreId), { status: "REJECTED" });
+      const docRef = doc(db, "depositRequests", dep.firestoreId);
+      const docSnap = await getDoc(docRef);
+      if (!docSnap.exists() || String(docSnap.data().status || "").toUpperCase() !== "PENDING") {
+        showToast("Request already processed.", "error");
+        setProcessingId(null);
+        return;
+      }
+
+      await updateDoc(docRef, { status: "REJECTED" });
+      await addDoc(collection(db, "notifications"), {
+        title: "Deposit Rejected", 
+        body: `Your deposit request of Rs ${Number(dep.amount).toLocaleString()} could not be verified. Please contact support.`, 
+        userId: dep.userId, 
+        timestamp: Date.now(), 
+        read: false,
+      });
       showToast("Deposit request rejected.", "error");
     } catch (error) {
       showToast("Failed to reject deposit.", "error");

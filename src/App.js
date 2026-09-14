@@ -13,6 +13,7 @@ import Settings from './pages/Settings';
 import WalletManagement from './pages/WalletManagement';
 import DepositRequest from './pages/DepositRequest';
 import WithdrawalRequests from './pages/WithdrawalRequests';
+import RefundRequests from './pages/RefundRequests'; // 🔥 NAYA: RefundRequests page import kiya gaya hai
 import Logout from './pages/Logout';
 
 function App() {
@@ -33,6 +34,7 @@ function App() {
         <Route path="/wallet-management" element={<ProtectedRoute><WalletManagement /></ProtectedRoute>} />
         <Route path="/deposit-requests" element={<ProtectedRoute><DepositRequest /></ProtectedRoute>} />
         <Route path="/withdrawal-requests" element={<ProtectedRoute><WithdrawalRequests /></ProtectedRoute>} />
+        <Route path="/refund-requests" element={<ProtectedRoute><RefundRequests /></ProtectedRoute>} /> {/* 🔥 NAYA: Route add kar diya gaya hai */}
         <Route path="/logout" element={<ProtectedRoute><Logout /></ProtectedRoute>} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
