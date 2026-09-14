@@ -1,17 +1,6 @@
 // Uploads a file to Cloudinary using an UNSIGNED upload preset.
 // This is the standard safe pattern for uploading directly from the browser
 // (admin panel) without exposing your Cloudinary API secret.
-//
-// SETUP REQUIRED (one-time, in your Cloudinary dashboard):
-// 1. Go to https://console.cloudinary.com/ -> Settings -> Upload
-// 2. Under "Upload presets", click "Add upload preset"
-// 3. Set "Signing Mode" to "Unsigned", give it a name, Save
-// 4. Copy your "Cloud name" from the dashboard home page
-// 5. Create a file named ".env" in the project root (same level as package.json)
-//    with these two lines:
-//      REACT_APP_CLOUDINARY_CLOUD_NAME=your_cloud_name_here
-//      REACT_APP_CLOUDINARY_UPLOAD_PRESET=your_unsigned_preset_name_here
-// 6. Restart `npm start` after creating/editing .env (CRA only reads env vars on startup)
 
 const CLOUD_NAME = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME;
 const UPLOAD_PRESET = process.env.REACT_APP_CLOUDINARY_UPLOAD_PRESET;
@@ -64,23 +53,11 @@ async function prepareImageForUpload(file) {
   }
 }
 
-async function uploadToFirebaseStorage(file) {
-  try {
-    const { ref, uploadBytes, getDownloadURL } = await import("firebase/storage");
-    const { storage } = await import("../firebase/config");
-
-    const safeName = (file.name || "profile-image").replace(/[^a-zA-Z0-9_.-]/g, "_");
-    const storageRef = ref(storage, `trustbuy_media/${Date.now()}_${safeName}`);
-    await uploadBytes(storageRef, file);
-    return await getDownloadURL(storageRef);
-  } catch (error) {
-    console.error("Firebase Storage upload failed:", error);
+async function uploadToCloudinaryWithTimeout(file) {
+  if (!CLOUD_NAME || !UPLOAD_PRESET) {
+    console.error("Cloudinary credentials missing! Check your .env file.");
     return null;
   }
-}
-
-async function uploadToCloudinaryWithTimeout(file) {
-  if (!CLOUD_NAME || !UPLOAD_PRESET) return null;
 
   const formData = new FormData();
   formData.append("file", file);
@@ -112,22 +89,17 @@ async function uploadToCloudinaryWithTimeout(file) {
 }
 
 /**
- * Uploads a single file (image) and returns a public URL.
- * Firebase Storage is the primary upload path for this app because it is faster and more reliable.
- * Cloudinary is kept as a secondary option when the Firebase path is unavailable.
+ * Uploads a single file (image) directly to Cloudinary and returns a public secure URL.
+ * Firebase Storage path is completely removed to prevent CORS errors.
  */
 export async function uploadToCloudinary(file) {
   if (!file) return null;
 
   const optimizedFile = await prepareImageForUpload(file);
 
-  const firebaseUrl = await uploadToFirebaseStorage(optimizedFile);
-  if (firebaseUrl) return firebaseUrl;
-
   if (!CLOUD_NAME || !UPLOAD_PRESET) {
     console.warn(
-      "Cloudinary is not configured. Firebase Storage upload failed. " +
-      "Add REACT_APP_CLOUDINARY_CLOUD_NAME and REACT_APP_CLOUDINARY_UPLOAD_PRESET to a .env file to enable Cloudinary."
+      "Cloudinary is not configured. Add REACT_APP_CLOUDINARY_CLOUD_NAME and REACT_APP_CLOUDINARY_UPLOAD_PRESET to your .env file."
     );
     return null;
   }
