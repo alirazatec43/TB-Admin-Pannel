@@ -105,16 +105,22 @@ export default function Settings() {
       phone: nextPhone || "",
       photoURL: nextPhoto || "",
       imageUrl: nextPhoto || "",
-      imageURL: nextPhoto || "",
       profilePic: nextPhoto || "",
     };
 
+    // 🔥 Firestore aur Firebase Auth dono ko ek sath update karna
     await setDoc(doc(db, "users", authUser.uid), nextPayload, { merge: true });
-    await updateProfile(authUser, {
-      displayName: safeName,
-      photoURL: nextPhoto || authUser.photoURL || "",
-    });
+    
+    try {
+      await updateProfile(authUser, {
+        displayName: safeName,
+        photoURL: nextPhoto || authUser.photoURL || "",
+      });
+    } catch (e) {
+      console.warn("Auth profile update skipped:", e);
+    }
 
+    // Topbar ya sidebar ke liye local state/persist helper update karna
     persistAdminProfile({
       name: safeName,
       photo: nextPhoto || authUser.photoURL || "",
@@ -154,6 +160,7 @@ export default function Settings() {
 
     try {
       setUploadingPhoto(true);
+      // Cloudinary par image upload karke secure URL lena
       const imageUrl = await uploadToCloudinary(file);
       if (!imageUrl) {
         showToast("Upload failed. Please try again.", "error");
@@ -162,8 +169,10 @@ export default function Settings() {
 
       setPhotoURL(imageUrl);
       setProfilePreview(imageUrl);
+      
+      // Foran Firestore mein save karna taake refresh par bhi image rahe
       await saveProfileToFirestore(fullName, phone, imageUrl);
-      showToast("Profile picture updated.", "success");
+      showToast("Profile picture updated successfully.", "success");
     } catch (error) {
       console.error("Error uploading photo:", error);
       showToast("Upload failed. Please try again.", "error");
