@@ -1,6 +1,5 @@
-// Uploads a file to Cloudinary using an UNSIGNED upload preset.
-// This is the standard safe pattern for uploading directly from the browser
-// (admin panel) without exposing your Cloudinary API secret.
+// Uploads a file directly to Cloudinary using an UNSIGNED upload preset.
+// Firebase Storage is completely bypassed to prevent CORS and 404 errors.
 
 const CLOUD_NAME = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME || "twsvrcfg";
 const UPLOAD_PRESET = process.env.REACT_APP_CLOUDINARY_UPLOAD_PRESET || "admin_pannel";
@@ -55,7 +54,7 @@ async function prepareImageForUpload(file) {
 
 async function uploadToCloudinaryWithTimeout(file) {
   if (!CLOUD_NAME || !UPLOAD_PRESET) {
-    console.error("Cloudinary credentials missing! Check your environment variables.");
+    console.error("Cloudinary credentials missing! Check your .env file.");
     return null;
   }
 
@@ -90,7 +89,6 @@ async function uploadToCloudinaryWithTimeout(file) {
 
 /**
  * Uploads a single file (image) directly to Cloudinary and returns a public secure URL.
- * Firebase Storage has been completely removed to prevent CORS and 404 errors.
  */
 export async function uploadToCloudinary(file) {
   if (!file) return null;
@@ -99,7 +97,7 @@ export async function uploadToCloudinary(file) {
 
   if (!CLOUD_NAME || !UPLOAD_PRESET) {
     console.warn(
-      "Cloudinary is not configured. Add REACT_APP_CLOUDINARY_CLOUD_NAME and REACT_APP_CLOUDINARY_UPLOAD_PRESET to your environment variables."
+      "Cloudinary is not configured. Add REACT_APP_CLOUDINARY_CLOUD_NAME and REACT_APP_CLOUDINARY_UPLOAD_PRESET to your .env file."
     );
     return null;
   }
