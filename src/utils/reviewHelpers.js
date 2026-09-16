@@ -212,6 +212,18 @@ export const buildAgentReviewSummary = (agent = {}, extraRecords = []) => {
     .concat(extractReviewRecordsFromValue(agent.ratingHistory))
     .concat(extractReviewRecordsFromValue(agent.testimonials));
 
-  const records = directRecords.concat(extraRecords).filter((record) => !record.agentId || record.agentId === String(agent.uid || agent.firestoreId || ""));
+  // 🔧 FIX: extraRecords ab raw Firestore "requests" docs hain (poore document,
+  // review sirf kisi nested field ke andar ho sakti hai jaise request.feedback.rating).
+  // Pehle ye seedha normalizeReviewRecord tak ja rahe the jo sirf TOP-LEVEL fields
+  // parhta hai, is liye nested rating/review miss ho rahi thi aur review card khaali
+  // (0 reviews) show ho raha tha. Ab har record ko pehle extractReviewRecordsFromValue
+  // se deep-scan karwaya ja raha hai, jaisa agent.reviews / agent.feedback ke sath
+  // pehle se ho raha hai.
+  const extractedExtraRecords = extraRecords.flatMap((record) => extractReviewRecordsFromValue(record));
+
+  const records = directRecords
+    .concat(extractedExtraRecords)
+    .filter((record) => !record.agentId || record.agentId === String(agent.uid || agent.firestoreId || ""));
+
   return buildReviewSummary(records);
 };

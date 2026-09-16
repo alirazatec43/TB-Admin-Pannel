@@ -13,6 +13,23 @@ import { buildAgentReviewSummary } from "../utils/reviewHelpers";
 const ROLE_TONE = { AGENT: "blue", BUYER: "gray" };
 const STATUS_TONE = { ACTIVE: "green", APPROVED: "green", VERIFIED: "green", SUSPENDED: "red", REJECTED: "red", PENDING: "orange" };
 
+// 🔧 FIX: registration date wasn't showing because the code only ever looked at
+// `u.createdAt`. If Firestore stores it under a different field name (very common
+// across different signup flows: registeredAt, joinedAt, created_at, etc.) the
+// date silently fell back to "—". This checks every likely field name in order.
+const REGISTERED_AT_KEYS = [
+  "createdAt", "created_at", "registeredAt", "registered_at", "joinedAt", "joined_at",
+  "signupDate", "signUpDate", "dateJoined", "date_joined", "createdOn", "created_on",
+  "registrationDate", "timestamp", "accountCreatedAt",
+];
+
+const getUserRegisteredAt = (user = {}) => {
+  for (const key of REGISTERED_AT_KEYS) {
+    if (user[key]) return user[key];
+  }
+  return null;
+};
+
 const resolveMediaUrl = (value) => {
   if (typeof value === "string" && value.trim()) return value.trim();
   if (Array.isArray(value)) {
@@ -91,7 +108,8 @@ export default function Users() {
   const [viewUser, setViewUser] = useState(null);
   const [editUser, setEditUser] = useState(null);
   const [addModal, setAddModal] = useState(false);
-  const [rowsPerPage] = useState(8);
+  // 🔧 FIX: was 8, changed to 30 so the table shows "1–30 of 48" instead of "1–8 of 48"
+  const [rowsPerPage] = useState(30);
   const [newUser, setNewUser] = useState({ name: "", email: "", role: "BUYER" });
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -153,11 +171,30 @@ export default function Users() {
     }
   };
 
+  // 🔧 FIX: full detail editing. Previously only name/email/role were saved to
+  // Firestore. Now every field exposed in the Edit modal (phone, CNIC/NIC,
+  // address, status, balance) is written back, and "status" is kept in sync
+  // with the "suspended" boolean so the rest of the app (which reads
+  // u.suspended) keeps working correctly.
   const handleEditSave = async () => {
     try {
-      await updateDoc(doc(db, "users", editUser.firestoreId), { name: editUser.name, email: editUser.email, role: editUser.role });
-      setUsers(users.map((u) => (u.firestoreId === editUser.firestoreId ? editUser : u)));
+      const isSuspended = editUser.status === "SUSPENDED";
+      const updatedFields = {
+        name: editUser.name || "",
+        email: editUser.email || "",
+        role: editUser.role,
+        phone: editUser.phone || "",
+        cnic: editUser.cnic || "",
+        address: editUser.address || "",
+        status: editUser.status || (isSuspended ? "SUSPENDED" : "ACTIVE"),
+        suspended: isSuspended,
+        balance: editUser.balance === "" || editUser.balance === undefined ? 0 : Number(editUser.balance),
+      };
+
+      await updateDoc(doc(db, "users", editUser.firestoreId), updatedFields);
+      setUsers(users.map((u) => (u.firestoreId === editUser.firestoreId ? { ...u, ...updatedFields } : u)));
       setEditUser(null);
+      logActivity(`${updatedFields.name || "A user"}'s details were updated`);
       showToast("User updated.", "success");
     } catch (error) {
       console.log("Error saving user:", error);
@@ -221,7 +258,7 @@ export default function Users() {
               ["Role", <Badge tone={statusTone(viewUser.role, ROLE_TONE)}>{viewUser.role}</Badge>],
               ["Status", <Badge tone={statusTone(viewUser.status || (viewUser.suspended ? "SUSPENDED" : "ACTIVE"), STATUS_TONE)}>{viewUser.status || (viewUser.suspended ? "SUSPENDED" : "ACTIVE")}</Badge>],
               ["Balance", viewUser.balance ? `Rs ${Number(viewUser.balance).toLocaleString()}` : "—"],
-              ["Registered", formatDate(viewUser.createdAt)],
+              ["Registered", formatDate(getUserRegisteredAt(viewUser))],
             ].map(([label, value], i) => (
               <div key={i} className="flex justify-between items-center py-2.5">
                 <span className="text-slate-400">{label}</span>
@@ -252,7 +289,17 @@ export default function Users() {
           )}
 
           <div className="flex gap-3 mt-5">
-            <Button variant="outline" className="flex-1" onClick={() => { setEditUser({ ...viewUser }); setViewUser(null); }}><Pencil size={14} /> Edit</Button>
+            <Button variant="outline" className="flex-1" onClick={() => {
+              setEditUser({
+                ...viewUser,
+                phone: viewUser.phone || viewUser.mobile || "",
+                cnic: viewUser.cnic || viewUser.nationalId || viewUser.idNumber || viewUser.nic || "",
+                address: viewUser.address || viewUser.city || "",
+                status: viewUser.status || (viewUser.suspended ? "SUSPENDED" : "ACTIVE"),
+                balance: viewUser.balance ?? "",
+              });
+              setViewUser(null);
+            }}><Pencil size={14} /> Edit</Button>
             <Button variant="danger" className="flex-1" onClick={() => handleDelete(viewUser)}><Trash2 size={14} /> Delete</Button>
           </div>
         </Modal>
@@ -263,11 +310,21 @@ export default function Users() {
           <div className="flex flex-col gap-4">
             <Field label="Name"><input value={editUser.name || ""} onChange={(e) => setEditUser({ ...editUser, name: e.target.value })} className={inputClass} /></Field>
             <Field label="Email"><input value={editUser.email || ""} onChange={(e) => setEditUser({ ...editUser, email: e.target.value })} className={inputClass} /></Field>
+            <Field label="Phone"><input value={editUser.phone || ""} onChange={(e) => setEditUser({ ...editUser, phone: e.target.value })} className={inputClass} placeholder="03xxxxxxxxx" /></Field>
+            <Field label="CNIC / NIC"><input value={editUser.cnic || ""} onChange={(e) => setEditUser({ ...editUser, cnic: e.target.value })} className={inputClass} placeholder="xxxxx-xxxxxxx-x" /></Field>
+            <Field label="Address"><input value={editUser.address || ""} onChange={(e) => setEditUser({ ...editUser, address: e.target.value })} className={inputClass} /></Field>
             <Field label="Role">
               <select value={editUser.role} onChange={(e) => setEditUser({ ...editUser, role: e.target.value })} className={inputClass}>
                 <option>BUYER</option><option>AGENT</option>
               </select>
             </Field>
+            <Field label="Status">
+              <select value={editUser.status || "ACTIVE"} onChange={(e) => setEditUser({ ...editUser, status: e.target.value })} className={inputClass}>
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="SUSPENDED">SUSPENDED</option>
+              </select>
+            </Field>
+            <Field label="Balance (Rs)"><input type="number" value={editUser.balance ?? ""} onChange={(e) => setEditUser({ ...editUser, balance: e.target.value })} className={inputClass} placeholder="0" /></Field>
             <Button onClick={handleEditSave}>Save Changes</Button>
           </div>
         </Modal>
@@ -358,11 +415,18 @@ export default function Users() {
                     <td className="py-3.5 pr-4 text-sm text-slate-600">{u.email}</td>
                     <td className="py-3.5 pr-4"><Badge tone={statusTone(u.role, ROLE_TONE)}>{u.role}</Badge></td>
                     <td className="py-3.5 pr-4"><Badge tone={statusTone(u.status || (u.suspended ? "SUSPENDED" : "ACTIVE"), STATUS_TONE)}>{u.status || (u.suspended ? "SUSPENDED" : "ACTIVE")}</Badge></td>
-                    <td className="py-3.5 pr-4 text-sm text-slate-500">{formatDate(u.createdAt)}</td>
+                    <td className="py-3.5 pr-4 text-sm text-slate-500">{formatDate(getUserRegisteredAt(u))}</td>
                     <td className="py-3.5">
                       <div className="flex items-center gap-1">
                         <button onClick={() => setViewUser(u)} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-brand-600 hover:bg-brand-50 bg-transparent border-none cursor-pointer transition-colors" title="View"><Eye size={15} /></button>
-                        <button onClick={() => setEditUser({ ...u })} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 bg-transparent border-none cursor-pointer transition-colors" title="Edit"><Pencil size={15} /></button>
+                        <button onClick={() => setEditUser({
+                          ...u,
+                          phone: u.phone || u.mobile || "",
+                          cnic: u.cnic || u.nationalId || u.idNumber || u.nic || "",
+                          address: u.address || u.city || "",
+                          status: u.status || (u.suspended ? "SUSPENDED" : "ACTIVE"),
+                          balance: u.balance ?? "",
+                        })} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 bg-transparent border-none cursor-pointer transition-colors" title="Edit"><Pencil size={15} /></button>
                         <button onClick={() => handleSuspend(u)} className={`w-8 h-8 rounded-lg flex items-center justify-center bg-transparent border-none cursor-pointer transition-colors ${u.suspended ? "text-emerald-500 hover:bg-emerald-50" : "text-slate-400 hover:text-amber-500 hover:bg-amber-50"}`} title={u.suspended ? "Restore" : "Suspend"}>
                           {u.suspended ? <RotateCcw size={15} /> : <Ban size={15} />}
                         </button>

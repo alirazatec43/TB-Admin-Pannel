@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { collection, getDocs, doc, updateDoc, query, where } from "firebase/firestore";
+import { collection, getDocs, doc, updateDoc, query, where, collectionGroup } from "firebase/firestore";
 import { db } from "../firebase/config";
 import { logActivity } from "../hooks/logActivity";
 import Layout from "../component/Layout";
@@ -83,10 +83,25 @@ const collectUrlsByKey = (node, keyMatcher, seen = new Set()) => {
   return [];
 };
 
+// 🔧 FIX: "Live Selfie with ID Card" was being picked up as the agent's profile
+// picture. Two problems caused this:
+//   1. The exclude regex only blocked keys containing front/back/cnic/nic/card/
+//      id/identity/document/proof — it never blocked "selfie" or "live", so a
+//      field like `liveSelfieUrl` or `selfieWithCardUrl` slipped through.
+//   2. The `|| isUrlLike(String(value))` fallback meant ANY field holding a URL
+//      (even ones with no "profile/photo/avatar"-style key name) was treated as
+//      a valid profile-picture candidate — far too permissive.
+// Now: only keys that look like an actual profile-picture field AND do NOT look
+// like a document/selfie field are considered, and the loose isUrlLike fallback
+// is removed entirely so it can't grab an arbitrary image URL.
+const DOCUMENT_OR_SELFIE_KEY_PATTERN = /(front|back|cnic|nic|card|id|identity|document|proof|selfie|live|withcard)/i;
+
 export const getAgentPhoto = (agent = {}) => {
-  const profileUrls = collectUrlsByKey(agent, (key, value) => {
+  const profileUrls = collectUrlsByKey(agent, (key) => {
     const normalizedKey = String(key).toLowerCase();
-    return !/(front|back|cnic|nic|card|id|identity|document|proof)/.test(normalizedKey) && (/(photo|profile|avatar|picture|image|user|portrait|face)/.test(normalizedKey) || isUrlLike(String(value)));
+    const looksLikeDocumentOrSelfie = DOCUMENT_OR_SELFIE_KEY_PATTERN.test(normalizedKey);
+    const looksLikeProfilePic = /(photo|profile|avatar|picture|image|user|portrait|face)/.test(normalizedKey);
+    return !looksLikeDocumentOrSelfie && looksLikeProfilePic;
   });
 
   if (profileUrls.length > 0) return profileUrls[0];
@@ -97,12 +112,14 @@ export const getAgentPhoto = (agent = {}) => {
     "image", "logo", "imgUrl", "profile", "avatarUrl", "profilePhoto", "profile_photo_url",
     "picture", "url", "profileImageUrl", "profileImageURL", "mediaUrl", "mediaURL",
     "avatarURL", "userPhoto", "userPhotoUrl", "image_url", "profile_url", "profileImage",
-    "profilePictureURL", "userImage", "userImageUrl", "idCardFrontUrl", "idCardBackUrl", "idCardFrontURL", "idCardBackURL"
+    "profilePictureURL", "userImage", "userImageUrl"
+    // 🔧 FIX: removed "idCardFrontUrl", "idCardBackUrl", "idCardFrontURL", "idCardBackURL"
+    // from this list — these are clearly ID-card images, never a profile picture.
   ];
 
   for (const key of candidateKeys) {
     const resolved = resolveMediaUrl(agent[key]);
-    if (resolved && !/(front|back|cnic|nic|card|id|identity|document|proof)/i.test(resolved)) return resolved;
+    if (resolved && !DOCUMENT_OR_SELFIE_KEY_PATTERN.test(resolved)) return resolved;
   }
 
   return "";
@@ -284,6 +301,10 @@ export const getAgentDocuments = (agent = {}) => {
     agent.nicImages,
     agent.idImages,
     agent.identityPhotos,
+    agent.selfieUrl,
+    agent.selfieWithCardUrl,
+    agent.liveSelfieUrl,
+    agent.liveSelfieWithCardUrl,
   ].filter(Boolean);
 
   const flattened = directDocValues.flatMap((entry) => {
@@ -293,21 +314,27 @@ export const getAgentDocuments = (agent = {}) => {
 
   const normalizedDocs = flattened
     .map((item) => {
-      if (typeof item === "string") return { name: "Document", type: "CNIC", previewUrl: item };
+      if (typeof item === "string") {
+        const isSelfie = /(selfie|liveselfie|facecard|withcard)/i.test(item);
+        return { 
+          name: isSelfie ? "Live Selfie with Card" : "Document", 
+          type: isSelfie ? "SELFIE" : "CNIC", 
+          previewUrl: item 
+        };
+      }
       if (item && typeof item === "object") {
         const previewUrl = resolveMediaUrl(item.previewUrl || item.url || item.secure_url || item.src || item.link || item.imageUrl || item.imageURL || item.photoURL || item.profilePic);
         if (!previewUrl) return null;
+        const isSelfie = /(selfie|liveselfie|facecard|withcard)/i.test(item.name || item.label || item.type || previewUrl);
         return {
-          name: item.name || item.label || "Document",
-          type: item.type || "CNIC",
+          name: item.name || item.label || (isSelfie ? "Live Selfie with Card" : "Document"),
+          type: item.type || (isSelfie ? "SELFIE" : "CNIC"),
           previewUrl,
         };
       }
       return null;
     })
     .filter(Boolean);
-
-  if (normalizedDocs.length > 0) return normalizedDocs;
 
   const frontUrls = collectUrlsByKey(agent, (key) => {
     const normalizedKey = String(key).toLowerCase();
@@ -319,18 +346,45 @@ export const getAgentDocuments = (agent = {}) => {
     return /(back|backurl|backimage|cnicback|nicback|idback|cardback|idcardback|idcardbackurl)/.test(normalizedKey);
   });
 
-  const fallbackDocs = [
-    { name: "CNIC Front", type: "CNIC", previewUrl: frontUrls[0] },
-    { name: "CNIC Back", type: "CNIC", previewUrl: backUrls[0] },
-  ].filter((doc) => doc.previewUrl);
+  const selfieUrls = collectUrlsByKey(agent, (key) => {
+    const normalizedKey = String(key).toLowerCase();
+    return /(selfie|liveselfie|facecard|withcard|cardwithselfie)/.test(normalizedKey);
+  });
 
-  return fallbackDocs;
+  const allDocs = [...normalizedDocs];
+
+  if (frontUrls[0] && !allDocs.some(d => d.previewUrl === frontUrls[0])) {
+    allDocs.push({ name: "CNIC Front", type: "CNIC", previewUrl: frontUrls[0] });
+  }
+  if (backUrls[0] && !allDocs.some(d => d.previewUrl === backUrls[0])) {
+    allDocs.push({ name: "CNIC Back", type: "CNIC", previewUrl: backUrls[0] });
+  }
+  if (selfieUrls[0] && !allDocs.some(d => d.previewUrl === selfieUrls[0])) {
+    allDocs.push({ name: "Live Selfie with Card", type: "SELFIE", previewUrl: selfieUrls[0] });
+  }
+
+  const uniqueDocs = [];
+  const urlsSeen = new Set();
+  for (const docItem of allDocs) {
+    if (docItem.previewUrl && !urlsSeen.has(docItem.previewUrl)) {
+      urlsSeen.add(docItem.previewUrl);
+      uniqueDocs.push(docItem);
+    }
+  }
+
+  return uniqueDocs;
 };
 
 export default function AgentVerification() {
   const { toast, showToast } = useToast();
   const [agents, setAgents] = useState([]);
   const [requests, setRequests] = useState([]);
+  // 🔧 FIX: reviews live in a SUBCOLLECTION (requests/{requestId}/reviews/{reviewId}),
+  // not as fields on the top-level "requests" documents. A plain
+  // collection(db, "requests") query never returns subcollection data, so ratings
+  // were always missing. We now fetch all "reviews" subcollections in one go using
+  // a Firestore collectionGroup query.
+  const [reviews, setReviews] = useState([]);
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notes, setNotes] = useState("");
@@ -343,20 +397,18 @@ export default function AgentVerification() {
     const fetchAgents = async () => {
       try {
         setLoading(true);
-        const [agentsSnapshot, requestsSnapshot] = await Promise.all([
-          query(collection(db, "users"), where("role", "==", "AGENT")),
-          collection(db, "requests"),
-        ]).then(async ([agentQuery, requestsCollection]) => {
-          const [agentsResult, requestsResult] = await Promise.all([
-            getDocs(agentQuery),
-            getDocs(requestsCollection),
-          ]);
-          return [agentsResult, requestsResult];
-        });
+        const [agentsSnapshot, requestsSnapshot, reviewsSnapshot] = await Promise.all([
+          getDocs(query(collection(db, "users"), where("role", "==", "AGENT"))),
+          getDocs(collection(db, "requests")),
+          // 🔧 FIX: collectionGroup("reviews") pulls every "reviews" subcollection
+          // document across ALL requests, regardless of which request it belongs to.
+          getDocs(collectionGroup(db, "reviews")),
+        ]);
 
         const agentsList = agentsSnapshot.docs.map((d) => ({ firestoreId: d.id, ...d.data() }));
         setAgents(agentsList);
         setRequests(requestsSnapshot.docs.map((d) => ({ firestoreId: d.id, ...d.data() })));
+        setReviews(reviewsSnapshot.docs.map((d) => ({ firestoreId: d.id, ...d.data() })));
         if (agentsList.length > 0) setSelectedAgent(agentsList[0]);
       } catch (error) {
         console.log("Error fetching agents:", error);
@@ -408,12 +460,21 @@ export default function AgentVerification() {
     ));
   };
 
+  // 🔧 FIX: match reviews to the selected agent directly by agentId (that's how
+  // the "reviews" subcollection documents store the relationship — see screenshot:
+  // agentId, buyerId, feedback, rating, requestId, timestamp are all flat fields).
   const selectedAgentReviewsSummary = selectedAgent
-    ? buildAgentReviewSummary(selectedAgent, requests.filter((request) => {
+    ? buildAgentReviewSummary(selectedAgent, reviews.filter((review) => {
         const agentId = selectedAgent.uid || selectedAgent.firestoreId;
-        return request.agentId === agentId || request.agent?.uid === agentId || request.agent?.id === agentId || request.agent?.firestoreId === agentId;
+        return review.agentId === agentId;
       }))
     : { totalReviews: 0, averageRating: 0, latestReview: null, reviews: [] };
+
+  // 🔥 FIRESTORE FALLBACK FOR RATINGS & REVIEWS COUNT
+  const finalTotalReviews = selectedAgentReviewsSummary.totalReviews || Number(selectedAgent?.reviewsCount || selectedAgent?.ratingCount || 0);
+  const finalAverageRating = selectedAgentReviewsSummary.totalReviews > 0 
+    ? selectedAgentReviewsSummary.averageRating 
+    : Number(selectedAgent?.rating || selectedAgent?.averageRating || 0);
 
   return (
     <Layout title="Agent Verification" search={search} onSearchChange={setSearch} searchPlaceholder="Search applications...">
@@ -543,18 +604,18 @@ export default function AgentVerification() {
             <div className="bg-white rounded-2.5xl p-5 border border-slate-100 shadow-soft">
               <div className="flex items-center justify-between gap-3 mb-3">
                 <p className="text-sm font-bold text-ink-900">Buyer Ratings</p>
-                <Badge tone="blue">{selectedAgentReviewsSummary.totalReviews} reviews</Badge>
+                <Badge tone="blue">{finalTotalReviews} reviews</Badge>
               </div>
 
-              {selectedAgentReviewsSummary.totalReviews === 0 ? (
+              {finalTotalReviews === 0 ? (
                 <p className="text-sm text-slate-500">No buyer ratings or reviews have been submitted for this agent yet.</p>
               ) : (
                 <>
                   <div className="flex items-center gap-3 mb-3">
-                    <div className="flex items-center gap-1 text-lg">{renderStars(selectedAgentReviewsSummary.averageRating)}</div>
-                    <span className="text-2xl font-extrabold text-ink-900">{selectedAgentReviewsSummary.averageRating.toFixed(1)}</span>
+                    <div className="flex items-center gap-1 text-lg">{renderStars(finalAverageRating)}</div>
+                    <span className="text-2xl font-extrabold text-ink-900">{finalAverageRating.toFixed(1)}</span>
                   </div>
-                  {selectedAgentReviewsSummary.latestReview && (
+                  {selectedAgentReviewsSummary.latestReview ? (
                     <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
                       <div className="flex items-center gap-2 mb-1 text-amber-500">
                         <Star size={14} fill="currentColor" />
@@ -562,7 +623,15 @@ export default function AgentVerification() {
                       </div>
                       <p className="text-sm text-slate-700">“{selectedAgentReviewsSummary.latestReview.review || "Buyer left a rating without a comment."}”</p>
                     </div>
-                  )}
+                  ) : (selectedAgent?.latestReviewComment || selectedAgent?.feedback) ? (
+                    <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                      <div className="flex items-center gap-2 mb-1 text-amber-500">
+                        <Star size={14} fill="currentColor" />
+                        <span className="text-xs font-bold uppercase tracking-wide text-slate-500">Latest feedback</span>
+                      </div>
+                      <p className="text-sm text-slate-700">“{selectedAgent.latestReviewComment || selectedAgent.feedback}”</p>
+                    </div>
+                  ) : null}
                 </>
               )}
             </div>
