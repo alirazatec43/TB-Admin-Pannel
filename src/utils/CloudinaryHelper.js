@@ -1,6 +1,4 @@
 // Uploads a file directly to Cloudinary using an UNSIGNED upload preset.
-// Firebase Storage is completely bypassed to prevent CORS and 404 errors.
-
 const CLOUD_NAME = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME || "twsvrcfg";
 const UPLOAD_PRESET = process.env.REACT_APP_CLOUDINARY_UPLOAD_PRESET || "admin_pannel";
 
@@ -54,7 +52,7 @@ async function prepareImageForUpload(file) {
 
 async function uploadToCloudinaryWithTimeout(file) {
   if (!CLOUD_NAME || !UPLOAD_PRESET) {
-    console.error("Cloudinary credentials missing! Check your .env file.");
+    console.error("Cloudinary credentials missing!");
     return null;
   }
 
@@ -66,7 +64,7 @@ async function uploadToCloudinaryWithTimeout(file) {
   const timeoutId = setTimeout(() => controller.abort(), 15000);
 
   try {
-    const response = await fetch(
+    const response =- await fetch(
       `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
       { method: "POST", body: formData, signal: controller.signal }
     );
@@ -87,20 +85,8 @@ async function uploadToCloudinaryWithTimeout(file) {
   }
 }
 
-/**
- * Uploads a single file (image) directly to Cloudinary and returns a public secure URL.
- */
 export async function uploadToCloudinary(file) {
   if (!file) return null;
-
   const optimizedFile = await prepareImageForUpload(file);
-
-  if (!CLOUD_NAME || !UPLOAD_PRESET) {
-    console.warn(
-      "Cloudinary is not configured. Add REACT_APP_CLOUDINARY_CLOUD_NAME and REACT_APP_CLOUDINARY_UPLOAD_PRESET to your .env file."
-    );
-    return null;
-  }
-
   return uploadToCloudinaryWithTimeout(optimizedFile);
 }
