@@ -3,7 +3,7 @@ import { collection, query, orderBy, onSnapshot, doc, updateDoc, getDoc } from "
 import { db } from "../firebase/config";
 import Layout from "../component/Layout";
 import { SectionCard, Badge, statusTone, LoadingRows, EmptyState, Modal, Button, useToast, Toast } from "../component/ui";
-import { ArrowDownToLine, Check, X, Receipt } from "lucide-react";
+import { ArrowDownToLine, Check, X } from "lucide-react";
 
 const STATUS_TONE = { APPROVED: "green", PENDING: "orange", REJECTED: "red" };
 
@@ -17,7 +17,6 @@ const formatDate = (timestamp) => {
 export default function DepositRequests() {
   const { toast, showToast } = useToast();
   const [statusFilter, setStatusFilter] = useState("PENDING");
-  const [filterOpen, setFilterOpen] = useState(false);
   const [deposits, setDeposits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [receiptModal, setReceiptModal] = useState(null);
@@ -37,18 +36,23 @@ export default function DepositRequests() {
 
   const handleApprove = async (dep) => {
     if (processingId === dep.firestoreId) return;
+    if (!window.confirm("Are you sure you want to approve this deposit?")) return;
+
     setProcessingId(dep.firestoreId);
     try {
       const docRef = doc(db, "depositRequests", dep.firestoreId);
       const docSnap = await getDoc(docRef);
-      if (!docSnap.exists() || String(docSnap.data().status || "").toUpperCase() !== "PENDING") {
-        showToast("Already processed.", "error");
+      if (!docSnap.exists() || normalizeStatus(docSnap.data().status) !== "PENDING") {
+        showToast("Already processed or not found.", "error");
         setProcessingId(null);
         return;
       }
-      // UPDATE ONLY STATUS - Cloud Function handles balance & notifications
-      await updateDoc(docRef, { status: "APPROVED" });
-      showToast("Deposit approved! Balance will update shortly.", "success");
+      // Cloud Function handles balance transfer and setting Request to IN PROGRESS
+      await updateDoc(docRef, { 
+        status: "APPROVED",
+        processedAt: Date.now()
+      });
+      showToast("Deposit approved! System is updating balance.", "success");
     } catch (error) {
       showToast("Failed to approve.", "error");
     }
@@ -57,9 +61,16 @@ export default function DepositRequests() {
 
   const handleReject = async (dep) => {
     if (processingId === dep.firestoreId) return;
+    const reason = window.prompt("Reason for rejection:");
+    if (reason === null) return;
+
     setProcessingId(dep.firestoreId);
     try {
-      await updateDoc(doc(db, "depositRequests", dep.firestoreId), { status: "REJECTED" });
+      await updateDoc(doc(db, "depositRequests", dep.firestoreId), { 
+        status: "REJECTED",
+        rejectionReason: reason || "Invalid Payment Details",
+        processedAt: Date.now()
+      });
       showToast("Deposit rejected.", "error");
     } catch (error) {
       showToast("Failed to reject.", "error");
@@ -77,12 +88,20 @@ export default function DepositRequests() {
           <img src={receiptModal.receiptUrl} alt="Receipt" className="w-full rounded-xl border border-slate-200" />
         </Modal>
       )}
-      <div className="mb-6">
+      <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-extrabold text-ink-900">Deposit Requests</h1>
+        <select 
+          value={statusFilter} 
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="px-3 py-2 border rounded-lg text-xs font-bold bg-white outline-none"
+        >
+          <option value="All">All Status</option>
+          <option value="PENDING">Pending</option>
+          <option value="APPROVED">Approved</option>
+          <option value="REJECTED">Rejected</option>
+        </select>
       </div>
-      <SectionCard actions={
-        <button onClick={() => setFilterOpen(!filterOpen)} className="px-3 py-2 border rounded-lg text-xs font-bold bg-white">Filter: {statusFilter}</button>
-      }>
+      <SectionCard>
         {loading ? <LoadingRows /> : filteredDeposits.length === 0 ? <EmptyState icon={ArrowDownToLine} title="No deposits found" /> : (
           <table className="w-full text-left">
             <thead>
@@ -100,11 +119,15 @@ export default function DepositRequests() {
                   <td className="py-4">
                     {normalizeStatus(dep.status) === "PENDING" ? (
                       <div className="flex gap-2">
-                        <Button size="sm" variant="success" onClick={() => handleApprove(dep)}><Check size={14}/> Approve</Button>
-                        <Button size="sm" variant="danger" onClick={() => handleReject(dep)}><X size={14}/> Reject</Button>
+                        <Button size="sm" variant="success" onClick={() => handleApprove(dep)} disabled={processingId === dep.firestoreId}><Check size={14}/> Approve</Button>
+                        <Button size="sm" variant="danger" onClick={() => handleReject(dep)} disabled={processingId === dep.firestoreId}><X size={14}/> Reject</Button>
                         <Button size="sm" variant="outline" onClick={() => setReceiptModal(dep)}>Receipt</Button>
                       </div>
-                    ) : <span className="text-xs text-slate-400">Completed</span>}
+                    ) : (
+                      <div className="text-xs text-slate-400">
+                        Processed {dep.processedAt && <span>on {formatDate(dep.processedAt)}</span>}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
