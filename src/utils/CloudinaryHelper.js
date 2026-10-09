@@ -64,7 +64,7 @@ async function uploadToCloudinaryWithTimeout(file) {
   const timeoutId = setTimeout(() => controller.abort(), 15000);
 
   try {
-    const response =- await fetch(
+    const response = await fetch(
       `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
       { method: "POST", body: formData, signal: controller.signal }
     );

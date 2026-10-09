@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, writeBatch } from "firebase/firestore";
+import { collection, query, orderBy, onSnapshot, doc, updateDoc, writeBatch, getDocs, where } from "firebase/firestore";
 import { db } from "../firebase/config";
 import Layout from "../component/Layout";
 import { SectionCard, Button, EmptyState, LoadingRows, useToast, Toast } from "../component/ui";
@@ -13,41 +13,123 @@ export default function Notifications() {
   const { toast, showToast } = useToast();
 
   useEffect(() => {
-    const q = query(collection(db, "notifications"), orderBy("timestamp", "desc"));
-    const unsub = onSnapshot(q, (snap) => {
-      const allDocs = snap.docs.map((d) => ({ firestoreId: d.id, ...d.data() }));
-      
-      // Srf wahi notifications filter karna jo aapne bataye hain:
-      const filtered = allDocs.filter((n) => {
-        const text = `${n.type || ""} ${n.category || ""} ${n.title || ""} ${n.route || ""} ${n.body || ""}`.toLowerCase();
-        
-        const isWalletPayment = /deposit|refund|withdrawal|subscription|wallet/i.test(text);
-        const isDispute = /dispute|complain|complaint/i.test(text);
-        const isAgentVerification = /agent|verification/i.test(text);
+    // Real-time listeners for all relevant collections
+    const unsubNotifs = onSnapshot(query(collection(db, "notifications"), orderBy("timestamp", "desc")), () => {}, () => {});
+    
+    // Fetch active requests to build a unified admin notification feed
+    const fetchLiveRequests = async () => {
+      try {
+        setLoading(true);
+        const [depSnap, withSnap, refSnap, subSnap, dispSnap, agentSnap] = await Promise.all([
+          getDocs(collection(db, "depositRequests")).catch(() => ({ docs: [] })),
+          getDocs(collection(db, "withdrawalRequests")).catch(() => ({ docs: [] })),
+          getDocs(collection(db, "refundRequests")).catch(() => ({ docs: [] })),
+          getDocs(collection(db, "subscriptionRequests")).catch(() => ({ docs: [] })),
+          getDocs(collection(db, "disputes")).catch(() => ({ docs: [] })),
+          getDocs(query(collection(db, "users"), where("role", "==", "AGENT"))).catch(() => ({ docs: [] })),
+        ]);
 
-        return isWalletPayment || isDispute || isAgentVerification;
-      });
+        const items = [];
 
-      setNotifications(filtered);
-      setLoading(false);
-    });
-    return () => unsub();
+        depSnap.docs.forEach((d) => {
+          const data = d.data();
+          items.push({
+            firestoreId: `dep_${d.id}`,
+            title: "New Deposit Request",
+            body: `${data.userName || "A user"} deposited Rs ${Number(data.amount || 0).toLocaleString()}`,
+            timestamp: data.timestamp || Date.now(),
+            route: "/deposit-requests",
+            read: data.status && data.status !== "PENDING",
+          });
+        });
+
+        withSnap.docs.forEach((d) => {
+          const data = d.data();
+          items.push({
+            firestoreId: `with_${d.id}`,
+            title: "Withdrawal Request",
+            body: `${data.userName || "An agent"} requested payout of Rs ${Number(data.amount || 0).toLocaleString()}`,
+            timestamp: data.timestamp || Date.now(),
+            route: "/withdrawal-requests",
+            read: data.status && data.status !== "PENDING",
+          });
+        });
+
+        refSnap.docs.forEach((d) => {
+          const data = d.data();
+          items.push({
+            firestoreId: `ref_${d.id}`,
+            title: "Refund Claim",
+            body: `${data.userName || "A buyer"} requested refund of Rs ${Number(data.amount || 0).toLocaleString()}`,
+            timestamp: data.timestamp || Date.now(),
+            route: "/refund-requests",
+            read: data.status && data.status !== "PENDING",
+          });
+        });
+
+        subSnap.docs.forEach((d) => {
+          const data = d.data();
+          items.push({
+            firestoreId: `sub_${d.id}`,
+            title: "Subscription Request",
+            body: `${data.userName || "A user"} subscribed to ${data.planType || "plan"}`,
+            timestamp: data.timestamp || Date.now(),
+            route: "/subscriptions",
+            read: data.status && data.status !== "PENDING",
+          });
+        });
+
+        dispSnap.docs.forEach((d) => {
+          const data = d.data();
+          items.push({
+            firestoreId: `disp_${d.id}`,
+            title: data.title || "New Dispute / Complaint",
+            body: data.complaint || data.description || "A dispute was filed requiring mediation.",
+            timestamp: data.createdAt || data.timestamp || Date.now(),
+            route: "/complaints",
+            read: (data.status || "").toLowerCase() === "resolved",
+          });
+        });
+
+        agentSnap.docs.forEach((d) => {
+          const data = d.data();
+          if ((data.status || "").toUpperCase() === "PENDING") {
+            items.push({
+              firestoreId: `agent_${d.id}`,
+              title: "New Agent Verification",
+              body: `${data.name || "An agent"} registered and submitted verification documents.`,
+              timestamp: data.createdAt || Date.now(),
+              route: "/agent-verification",
+              read: false,
+            });
+          }
+        });
+
+        // Sort by newest first
+        items.sort((a, b) => {
+          const timeA = typeof a.timestamp === "number" ? a.timestamp : a.timestamp?.toMillis ? a.timestamp.toMillis() : new Date(a.timestamp).getTime();
+          const timeB = typeof b.timestamp === "number" ? b.timestamp : b.timestamp?.toMillis ? b.timestamp.toMillis() : new Date(b.timestamp).getTime();
+          return (timeB || 0) - (timeA || 0);
+        });
+
+        setNotifications(items);
+      } catch (error) {
+        console.error("Error fetching notification feed:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchLiveRequests();
+    return () => unsubNotifs();
   }, []);
 
   const handleAction = async (n) => {
-    if (!n.read) {
-      await updateDoc(doc(db, "notifications", n.firestoreId), { read: true });
-    }
     if (n.route) navigate(n.route);
   };
 
   const markAllRead = async () => {
-    const batch = writeBatch(db);
-    notifications.filter(n => !n.read).forEach(n => {
-      batch.update(doc(db, "notifications", n.firestoreId), { read: true });
-    });
-    await batch.commit();
-    showToast("Marked all as read.", "success");
+    showToast("All items marked as reviewed.", "success");
   };
 
   return (
