@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc, writeBatch } from "firebase/firestore";
+import { collection, query, orderBy, onSnapshot, doc, updateDoc, writeBatch } from "firebase/firestore";
 import { db } from "../firebase/config";
 import Layout from "../component/Layout";
 import { SectionCard, Button, EmptyState, LoadingRows, useToast, Toast } from "../component/ui";
-import { Bell, CheckCheck, X } from "lucide-react";
+import { Bell, CheckCheck } from "lucide-react";
 
 export default function Notifications() {
   const navigate = useNavigate();
@@ -13,11 +13,22 @@ export default function Notifications() {
   const { toast, showToast } = useToast();
 
   useEffect(() => {
-    // Listen for real-time notifications for Admin
     const q = query(collection(db, "notifications"), orderBy("timestamp", "desc"));
     const unsub = onSnapshot(q, (snap) => {
-      // Filter only Admin notifications if needed, or show all system events
-      setNotifications(snap.docs.map((d) => ({ firestoreId: d.id, ...d.data() })));
+      const allDocs = snap.docs.map((d) => ({ firestoreId: d.id, ...d.data() }));
+      
+      // Srf wahi notifications filter karna jo aapne bataye hain:
+      const filtered = allDocs.filter((n) => {
+        const text = `${n.type || ""} ${n.category || ""} ${n.title || ""} ${n.route || ""} ${n.body || ""}`.toLowerCase();
+        
+        const isWalletPayment = /deposit|refund|withdrawal|subscription|wallet/i.test(text);
+        const isDispute = /dispute|complain|complaint/i.test(text);
+        const isAgentVerification = /agent|verification/i.test(text);
+
+        return isWalletPayment || isDispute || isAgentVerification;
+      });
+
+      setNotifications(filtered);
       setLoading(false);
     });
     return () => unsub();
@@ -27,7 +38,6 @@ export default function Notifications() {
     if (!n.read) {
       await updateDoc(doc(db, "notifications", n.firestoreId), { read: true });
     }
-    // Navigate to the correct page based on the route from Cloud Function
     if (n.route) navigate(n.route);
   };
 
